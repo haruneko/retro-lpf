@@ -1,4 +1,4 @@
-<!-- 設計レビュー(Opus、2026-12-30)の報告。対象は commit 7d8a752 の DESIGN.md。決定ではない -->
+<!-- 設計レビュー(Opus、2026-12-30)の報告。対象は commit 2791607 の DESIGN.md。決定ではない -->
 
 判定: **このままでは Workflow に渡せません。** 重さ A の 7 点を DESIGN で直せば渡せます。構造の作り直しは不要です。
 【実】= 計算か実行で確認、【読】= コードを読んで確認、【疑】= 疑い。Beeper = retro-pc-beeper、SP = SimplePanner。

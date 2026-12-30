@@ -1,4 +1,4 @@
-<!-- 設計レビュー(Opus、2026-12-30)の報告。対象は commit 7d8a752 の DESIGN.md。決定ではない -->
+<!-- 設計レビュー(Opus、2026-12-30)の報告。対象は commit 2791607 の DESIGN.md。決定ではない -->
 
 # 安全性レビュー(retro-lpf DESIGN.md)
 
