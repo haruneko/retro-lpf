@@ -22,3 +22,5 @@
 - 進め方。利用者の言葉: 「Fable の設計、 Workflow にできるようにしてもらってね、止まらず帰ってきたら Workflow 立ち上げちゃっていいです」 → 段階 1 と 2、5 と 6 はそれぞれ 1 体にまとめ、最後に 3 面レビューと直し役を置く。
 - 実装の前に設計のレビューを入れる。利用者の言葉: 「あ、ごめん、 Fable もどってきたら Opus 3 面レビュー挟んでほしい。」 → 音と数式、安全性、整合と実装性の 3 面。指摘は Fable に戻して DESIGN を直してから Workflow を立ち上げる。
 - 画面は案 B。利用者の言葉: 「B がいいっす。」 → Slope は、Beeper の押しボタンとランプを 3 つ並べて 1 つを選ぶ(DESIGN §6 の `menu` 案は採らない)。見本は docs/drafts/retro-lpf-B.html と .png。
+- 3 面レビューの指摘を受けて、Fable が DESIGN を第二版に直した。採否は DESIGN §14。REQUIREMENTS は §12 の 1 と 2 を反映。
+- 実装は Workflow(Opus)。分担は DESIGN §9。
