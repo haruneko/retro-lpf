@@ -76,12 +76,13 @@ struct Engine::Impl {
 
     Smoother cutoff{std::log2(findParam(ParamId::Cutoff)->defaultPlain)};         // log2(Hz)
     Smoother resonance{findParam(ParamId::Resonance)->defaultPlain / 100.0};      // 0〜1
+    // 高い所の Resonance の上限。これも滑らかにしないと、Cutoff が飛んだ時に低音の音量が段になる
+    Smoother limit{resonanceLimitAt(findParam(ParamId::Cutoff)->defaultPlain)};
     int targetStages = stagesOf(findParam(ParamId::Slope)->defaultPlain);
     int stages = targetStages, oldStages = targetStages;
     double fade = 1.0;  // Slope を混ぜる位置。1 なら混ぜ終わっている
 
     Coeffs coeffs{}, oldCoeffs{};
-    double amount = 0.0;  // 今効いている Resonance の量 ρ
     bool isStale = true;  // 係数を作り直すか
 
     Channel channels[2];
@@ -101,6 +102,7 @@ struct Engine::Impl {
     void snap() noexcept {
         cutoff.snap();
         resonance.snap();
+        limit.snap();
         stages = oldStages = targetStages;
         fade = 1.0;
         isStale = true;
@@ -133,9 +135,10 @@ struct Engine::Impl {
 
     // 手順 3〜6: つまみを進め、動いていれば係数を作り直す
     void advance(int numChannels) noexcept {
-        if (cutoff.isMoving() || resonance.isMoving()) {
+        if (cutoff.isMoving() || resonance.isMoving() || limit.isMoving()) {
             cutoff.next(smoothRate);
             resonance.next(smoothRate);
+            limit.next(smoothRate);
             isStale = true;
         }
         if (fade >= 1.0 && targetStages != stages) {
@@ -143,11 +146,10 @@ struct Engine::Impl {
             stages = targetStages;
             fade = 0.0;
             isStale = true;
-            // 長く鳴り残る設定で状態を写すと、切り替えるたびに振幅が膨らむ(DESIGN §5 の 1)
-            const bool startsFresh = amount >= tuning::kFreshFrom;
+            // 新しい側は 0 から始める。状態を写すと、切り替えるたびに振幅が膨らむ(DESIGN §5 の理由 1)
             for (int i = 0; i < numChannels; ++i) {
                 channels[i].previous = channels[i].current;
-                if (startsFresh) channels[i].current = Stages{};
+                channels[i].current = Stages{};
             }
         }
         if (static_cast<double>(idleCount) > tuning::kIdleHoldSec * sampleRate) {
@@ -158,7 +160,7 @@ struct Engine::Impl {
         if (!isStale) return;
         isStale = false;
         const double hz = std::exp2(cutoff.value());
-        amount = std::min(resonance.value(), resonanceLimitAt(hz)) * (1.0 - tuning::kIdleCut * idleLevel);
+        const double amount = std::min(resonance.value(), limit.value()) * (1.0 - tuning::kIdleCut * idleLevel);
         coeffs = makeCoeffs(stages, hz, amount, 2.0 * sampleRate);
         if (fade < 1.0) oldCoeffs = makeCoeffs(oldStages, hz, amount, 2.0 * sampleRate);
     }
@@ -194,7 +196,10 @@ void Engine::setParam(ParamId id, double plain) {
     Impl& s = *impl_;
     const double value = clampPlain(id, plain);
     switch (id) {
-        case ParamId::Cutoff: s.cutoff.setTarget(std::log2(value)); break;
+        case ParamId::Cutoff:
+            s.cutoff.setTarget(std::log2(value));
+            s.limit.setTarget(resonanceLimitAt(value));
+            break;
         case ParamId::Resonance: s.resonance.setTarget(value / 100.0); break;
         case ParamId::Slope: s.targetStages = stagesOf(value); break;
         default: return;

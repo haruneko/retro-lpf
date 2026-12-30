@@ -107,12 +107,12 @@ TEST_CASE("S1b safety: 発振させたままつまみを動かしても -11 dBFS
 }
 
 TEST_CASE("S1b safety: Slope を等間隔に切り替え続けても、静かな入力から育たない") {
-    // Cutoff の約 1/4 周期ごとに切り替えると、状態を写す時の膨らみが重なって最も育ちやすい。
-    // 写さない境目のすぐ下が一番厳しい
+    // 切り替えのたびに状態を写す作りだと、Cutoff の周期に合った間隔で膨らみが重なって育つ。
+    // 60 ms より短い間隔では、混ぜ終わるのを待って次へ進む
     double worst = -999.0;
     for (double fc : {20.0, 25.0}) {
-        for (double resonance : {100.0 * rlpf::tuning::kFreshFrom - 0.1, 60.0, 70.0, 75.0, 79.9}) {
-            for (double ms : {10.1, 10.6, 11.2, 11.8, 12.5, 13.2, 13.9, 15.0}) {
+        for (double resonance : {59.9, 70.0, 79.9, 90.0, 94.0}) {
+            for (double ms : {10.1, 12.5, 15.0, 61.0, 63.0, 70.0, 80.0, 88.0}) {
                 for (const auto& order : {std::vector<int>{0, 1}, std::vector<int>{0, 1, 2, 1}}) {
                     CAPTURE(fc);
                     CAPTURE(resonance);
@@ -120,7 +120,7 @@ TEST_CASE("S1b safety: Slope を等間隔に切り替え続けても、静かな
                     CAPTURE(order.size());
                     Engine engine;
                     start(engine, kRate, fc, resonance, 0);
-                    const double db = toDb(peak(runSwitching(engine, noise(kQuiet, samplesFor(3.0, kRate)), order, ms)));
+                    const double db = toDb(peak(runSwitching(engine, noise(kQuiet, samplesFor(5.0, kRate)), order, ms)));
                     CHECK(db <= -60.0);
                     worst = std::max(worst, db);
                 }
@@ -130,8 +130,8 @@ TEST_CASE("S1b safety: Slope を等間隔に切り替え続けても、静かな
     MESSAGE("S1b 等間隔の切り替え: " << worst << " dBFS");
 }
 
-TEST_CASE("S1b safety: 発振の余韻が残る間に Slope を切り替えても、一度 -4 dBFS まで") {
-    // Resonance を下げた直後は、係数が切り替わりの条件から外れても、振幅がまだ残っている
+TEST_CASE("S1b safety: 発振中に Resonance を急に下げて Slope も切り替えても、一度 -8 dBFS まで") {
+    // 帰還が弱まった瞬間、手前の段にたまっていた大きい振幅が一度だけ出てくる。切り替えなくても同じ大きさ
     double worst = -999.0;
     for (double fc : {20.0, 100.0}) {
         for (int from : {0, 1, 2}) {
@@ -151,7 +151,7 @@ TEST_CASE("S1b safety: 発振の余韻が残る間に Slope を切り替えて�
                         run(engine, noise(kQuiet, samplesFor(delay, kRate)));
                         engine.setParam(ParamId::Slope, to);
                         const double db = toDb(peak(run(engine, noise(kQuiet, samplesFor(0.5, kRate)))));
-                        CHECK(db <= -4.0);
+                        CHECK(db <= -8.0);
                         worst = std::max(worst, db);
                     }
                 }
@@ -159,6 +159,32 @@ TEST_CASE("S1b safety: 発振の余韻が残る間に Slope を切り替えて�
         }
     }
     MESSAGE("S1b 余韻が残る間の切り替え: " << worst << " dBFS");
+}
+
+TEST_CASE("S1b safety: Resonance と Slope を合わせて素早く往復させても -11 dBFS を超えない") {
+    // 受け入れのレビューが探し出した並び。状態を写していた時は -3.4 dBFS まで膨らんだ
+    struct Step {
+        double ms, cutoff, resonance;
+        int slope;
+    };
+    const Step steps[] = {{149.11, 20, 100, 2},  {5.01, 20.2, 35.4, 2}, {0.56, 21.9, 3.7, 2},     {111.96, 20, 100, 1},
+                          {3.92, 20, 14, 1},     {21.03, 20, 100, 0},   {140.27, 23.2, 95.7, 0},  {9.16, 20, 4.6, 0},
+                          {0.37, 20.7, 4.7, 2},  {289.28, 24.8, 78.8, 0}, {4.83, 27.1, 22.8, 2},  {1.73, 23.2, 37.8, 2}};
+    for (double rate : {44100.0, 48000.0}) {
+        CAPTURE(rate);
+        Engine engine;
+        start(engine, rate, 20, 100, 2);
+        run(engine, oscillationInput(20, rate, 14.0));
+        double worst = 0.0;
+        for (int round = 0; round < 10; ++round) {
+            for (const Step& step : steps) {
+                setKnobs(engine, step.cutoff, step.resonance, step.slope);
+                worst = std::max(worst, peak(run(engine, noise(kQuiet, samplesFor(step.ms / 1000.0, rate)))));
+            }
+        }
+        CHECK(toDb(worst) <= -11.0);
+        MESSAGE("S1b 往復: " << toDb(worst) << " dBFS");
+    }
 }
 
 TEST_CASE("S2 safety: 聞こえにくい高さでは発振が続かない") {
@@ -282,7 +308,7 @@ TEST_CASE("S4 safety: 音を止めた後に Slope を切り替え続けても発
     }
 }
 
-TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 1.0 まで") {
+TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 1.2 まで") {
     double worst = -999.0;
     for (double level : {0.01, 0.1, 0.25, 1.0}) {
         for (double fc : {100.0, 1000.0, 8000.0, 10000.0}) {
@@ -302,7 +328,7 @@ TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 1.0 
                         start(engine, kRate, fc, resonance, slope);
                         const double top = peak(run(engine, inputs[kind]));
                         CHECK(top > 0.1 * level);
-                        CHECK(top <= level + 1.0);
+                        CHECK(top <= level + 1.2);
                         worst = std::max(worst, top - level);
                     }
                 }
@@ -310,6 +336,25 @@ TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 1.0 
         }
     }
     MESSAGE("S5 出力の山 - 入力の山の最悪 " << worst);
+}
+
+TEST_CASE("S5 safety: 高い矩形波が山の下に来る時も、入力の山 + 1.2 まで") {
+    // 倍音の折り返しと山が重なり、一番大きくなる組み合わせ。帯域を絞った矩形波では起きない
+    double worst = 0.0;
+    for (double rate : {44100.0, 48000.0}) {
+        for (double hz = 6500.0; hz < 8000.0; hz *= 1.004) {
+            for (double ratio : {1.25, 1.3242, 1.4}) {
+                for (int slope : {0, 1, 2}) {
+                    Engine engine;
+                    start(engine, rate, std::min(10000.0, hz * ratio), 100, slope);
+                    worst = std::max(worst, peak(run(engine, square(1.0, hz, rate, samplesFor(0.2, rate)))) - 1.0);
+                }
+            }
+        }
+    }
+    CHECK(worst <= 1.2);
+    CHECK(worst > 0.9);
+    MESSAGE("S5 高い矩形波: " << worst);
 }
 
 TEST_CASE("S6 safety: 全つまみを乱数で動かし続けても、山は入力の 4 倍 + 1.0 まで") {

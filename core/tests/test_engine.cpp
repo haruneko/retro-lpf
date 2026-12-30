@@ -322,6 +322,27 @@ TEST_CASE("E11 engine: Cutoff が飛んでもプチッといわない") {
     MESSAGE("E11 (a) " << resonant << " dB、(b) " << open << " dB");
 }
 
+TEST_CASE("E11 engine: 全開をまたいで Cutoff が飛んでも、低音の音量が段にならない") {
+    // Resonance の上限は 10〜20 kHz で変わる。飛びはそこを一瞬で通るので、上限も滑らかでなければ段になる
+    double worst = -999.0;
+    for (int slope : {0, 1, 2}) {
+        for (double resonance : {30.0, 50.0}) {
+            for (double fc : {200.0, 1000.0, 4000.0}) {
+                CAPTURE(slope);
+                CAPTURE(resonance);
+                CAPTURE(fc);
+                const double down = jumpDb({40000, resonance, slope}, {fc, resonance, slope});
+                const double up = jumpDb({fc, resonance, slope}, {40000, resonance, slope});
+                CHECK(down < -57.0);
+                CHECK(up < -57.0);
+                worst = std::max({worst, down, up});
+                MESSAGE("E11 全開 → " << fc << " Hz: " << down << " dB、逆 " << up << " dB");
+            }
+        }
+    }
+    MESSAGE("E11 (c) " << worst << " dB");
+}
+
 TEST_CASE("E12 engine: Resonance が飛んでもプチッといわない") {
     double worst = -999.0;
     for (int slope : {0, 1, 2}) {
@@ -343,6 +364,46 @@ TEST_CASE("E13 engine: Slope を切り替えてもプチッといわない") {
         CAPTURE(resonance);
         CHECK(worst < (resonance > 50.0 ? -58.0 : -90.0));
         MESSAGE("E13 Resonance " << resonance << " %: " << worst << " dB");
+    }
+}
+
+TEST_CASE("E13 engine: 高い Cutoff と Resonance で Slope を切り替えても、鳴りが目立たない") {
+    double worst = -999.0;
+    for (int from : {0, 1, 2}) {
+        for (int to : {0, 1, 2}) {
+            if (from != to) worst = std::max(worst, jumpDb({8000, 90, from}, {8000, 90, to}));
+        }
+    }
+    CHECK(worst < -40.0);
+    MESSAGE("E13 Cutoff 8 kHz、Resonance 90 %: " << worst << " dB");
+}
+
+TEST_CASE("E13 engine: Resonance が低ければ、低い Cutoff で Slope を切り替えても「ボッ」といわない") {
+    // 新しい側は 0 から始まる。混ぜるのが速すぎると、落ち着く前の低音が膨らんで出る
+    for (double resonance : {0.0, 50.0}) {
+        double worst = 0.0;
+        for (int from : {0, 1, 2}) {
+            for (int to : {0, 1, 2}) {
+                if (from == to) continue;
+                for (int phase = 0; phase < 8; ++phase) {
+                    Engine engine, before, after;
+                    start(engine, kRate, 60, resonance, from);
+                    start(before, kRate, 60, resonance, from);
+                    start(after, kRate, 60, resonance, to);
+                    const Signal in = sine(0.25, 60.0, kRate, 72000);
+                    const std::size_t at = 48000 + static_cast<std::size_t>(phase) * 100;
+                    Signal out(in.size());
+                    engine.process(in.data(), nullptr, out.data(), nullptr, static_cast<int>(at));
+                    engine.setParam(ParamId::Slope, to);
+                    engine.process(&in[at], nullptr, &out[at], nullptr, static_cast<int>(in.size() - at));
+                    const double steady = std::max(peak(run(before, in), 40000), peak(run(after, in), 40000));
+                    worst = std::max(worst, peak(Samples(out.begin(), out.end()), at) / steady);
+                }
+            }
+        }
+        CAPTURE(resonance);
+        CHECK(toDb(worst) < 1.0);
+        MESSAGE("E13 Cutoff 60 Hz、Resonance " << resonance << " %: 切り替え中の山 ÷ 前後の大きいほう " << toDb(worst) << " dB");
     }
 }
 

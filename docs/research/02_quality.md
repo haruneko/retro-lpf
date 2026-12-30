@@ -277,4 +277,4 @@ VST3 では、ホストは自動化の曲線を直線の列に直し、各点は
 - VST3 SDK: https://raw.githubusercontent.com/steinbergmedia/vst3_pluginterfaces/master/vst/ivstparameterchanges.h と同じ場所の `ivstaudioprocessor.h`
 - pluginval: https://github.com/Tracktion/pluginval
 
-実験コード(一時置き場。再起動などで消えることがある): `/tmp/claude-1000/s/763732193111/scratchpad/qual_exp/`(`lpf.cpp`、`cpu.cpp`、`L.py`、`e1.py`〜`e7.py`)
+実験コード(一時置き場。再起動などで消えることがある): `qual_exp/`(`lpf.cpp`、`cpu.cpp`、`L.py`、`e1.py`〜`e7.py`)

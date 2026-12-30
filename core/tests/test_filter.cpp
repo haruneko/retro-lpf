@@ -139,17 +139,14 @@ TEST_CASE("F4 filter: k = 0 なら、帰還の無い計算とビット単位で�
             bool same = true;
             for (int i = 0; i < 20000; ++i) {
                 const double x = 4.0 * std::sin(0.01 * i) + std::sin(1.7 * i);
-                double y = x, want = 0.0;
-                for (int n = 0; n < 4; ++n) {
+                double y = x;
+                for (int n = 0; n < stages; ++n) {
                     const double v = (y - s[n]) * c.G;
                     y = v + s[n];
                     s[n] = y + v;
-                    if (n == stages - 1) want = y;
                 }
-                same = same && tick(st, stages, x, c) == want;
+                same = same && tick(st, stages, x, c) == y;
             }
-            // 使っていない後ろの段も回り続けている
-            for (int n = 0; n < 4; ++n) same = same && st.s[n] == s[n];
             CHECK(same);
         }
     }

@@ -60,16 +60,13 @@ inline double tick(Stages& st, int stages, double x, const Coeffs& c, int newton
         u = x - c.k * L * saturate(w / L);
     }
 
-    // 後ろの段も回し続ける。Slope を上げた時に、状態が今の音に合っているように
     double y = u;
-    double out = 0.0;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < stages; ++i) {
         const double v = (y - st.s[i]) * G;
         y = v + st.s[i];
         st.s[i] = y + v;
-        if (i == stages - 1) out = y;
     }
-    return out;
+    return y;
 }
 
 }  // namespace rlpf
