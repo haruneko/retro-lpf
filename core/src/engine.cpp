@@ -72,7 +72,7 @@ int stagesOf(double slope) noexcept { return 2 + static_cast<int>(slope); }
 // 手順の番号は DESIGN §3.6。
 struct Engine::Impl {
     double sampleRate = kFallbackRate;
-    double smoothRate = 0.0, idleRate = 0.0, fadeStep = 0.0;
+    double smoothRate = 0.0, resSmoothRate = 0.0, idleRate = 0.0, fadeStep = 0.0;
 
     Smoother cutoff{std::log2(findParam(ParamId::Cutoff)->defaultPlain)};         // log2(Hz)
     Smoother resonance{findParam(ParamId::Resonance)->defaultPlain / 100.0};      // 0〜1
@@ -95,6 +95,7 @@ struct Engine::Impl {
     void setRate(double rate) noexcept {
         sampleRate = usableRate(rate);
         smoothRate = approachRate(tuning::kSmoothMs, sampleRate);
+        resSmoothRate = approachRate(tuning::kResSmoothMs, sampleRate);
         idleRate = approachRate(tuning::kIdleFadeMs, sampleRate);
         fadeStep = 1.0 / (tuning::kSlopeFadeMs / 1000.0 * sampleRate);
     }
@@ -137,7 +138,7 @@ struct Engine::Impl {
     void advance(int numChannels) noexcept {
         if (cutoff.isMoving() || resonance.isMoving() || limit.isMoving()) {
             cutoff.next(smoothRate);
-            resonance.next(smoothRate);
+            resonance.next(resSmoothRate);
             limit.next(smoothRate);
             isStale = true;
         }

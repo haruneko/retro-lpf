@@ -13,7 +13,9 @@ inline constexpr double kLowComp = 0.5;          // 低域の補償。0 = なし
 inline constexpr double kResFadeLoHz = 10000.0;  // Resonance の上限が下がり始める高さ
 inline constexpr double kResFadeHiHz = 20000.0;  // Resonance の上限が 0 になる高さ
 inline constexpr double kOpenG = 32.0;           // 全開の時の g
-inline constexpr double kSmoothMs = 2.5;         // つまみの平滑(1 段あたり)
+inline constexpr double kSmoothMs = 2.5;         // Cutoff の平滑(1 段あたり)
+// Resonance の平滑(1 段あたり)。速すぎると、低い Cutoff で速く上げ下げした時に発振が育つ(DESIGN §5 の理由 1)
+inline constexpr double kResSmoothMs = 10.0;
 inline constexpr double kSlopeFadeMs = 60.0;     // Slope を混ぜる長さ。短いと、低い Cutoff での切り替えに「ボッ」が出る
 inline constexpr double kIdleThreshold = 1e-4;   // これ以下を無音とみなす(-80 dBFS、山で判定)
 inline constexpr double kIdleHoldSec = 1.0;      // 無音がこれだけ続いたら Resonance を緩める

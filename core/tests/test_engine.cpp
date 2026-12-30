@@ -502,9 +502,9 @@ TEST_CASE("E15 engine: どう区切って呼んでも同じ出力") {
     }
 }
 
-TEST_CASE("E16 engine: reset の直後はすぐ効き、動き出した後は滑らかに 20 ms 以内で着く") {
+TEST_CASE("E16 engine: reset の直後はすぐ効き、動き出した後は滑らかに着く(Cutoff は 20 ms、Resonance は 80 ms 以内)") {
     const std::size_t n = 4800, at = 24000;
-    const auto levelAfter = [&](const Knobs& from, const Knobs& to, double hz) {
+    const auto levelAfter = [&](const Knobs& from, const Knobs& to, double hz, double seconds) {
         Engine engine;
         start(engine, kRate, from.cutoff, from.resonance, from.slope);
         const Signal in = sine(0.1, hz, kRate, at + n);
@@ -512,12 +512,12 @@ TEST_CASE("E16 engine: reset の直後はすぐ効き、動き出した後は滑
         engine.process(in.data(), nullptr, out.data(), nullptr, static_cast<int>(at));
         setKnobs(engine, to.cutoff, to.resonance, to.slope);
         engine.process(&in[at], nullptr, &out[at], nullptr, static_cast<int>(n));
-        const std::size_t begin = at + samplesFor(0.020, kRate);
+        const std::size_t begin = at + samplesFor(seconds, kRate);
         return toDb(amplitudeAt(Samples(&out[begin], &out[begin] + 960), hz, kRate));
     };
     // つまみが 1 % 残っていれば、8 kHz の音量は 0.6 dB、山の高さは 0.1 dB 違う
-    CHECK(std::fabs(levelAfter({40000, 0, 0}, {1000, 0, 0}, 8000) - levelAfter({1000, 0, 0}, {1000, 0, 0}, 8000)) < 0.6);
-    CHECK(std::fabs(levelAfter({1000, 0, 0}, {1000, 50, 0}, 1000) - levelAfter({1000, 50, 0}, {1000, 50, 0}, 1000)) < 0.1);
+    CHECK(std::fabs(levelAfter({40000, 0, 0}, {1000, 0, 0}, 8000, 0.02) - levelAfter({1000, 0, 0}, {1000, 0, 0}, 8000, 0.02)) < 0.6);
+    CHECK(std::fabs(levelAfter({1000, 0, 0}, {1000, 50, 0}, 1000, 0.08) - levelAfter({1000, 50, 0}, {1000, 50, 0}, 1000, 0.08)) < 0.1);
 
     // reset の後の setParam は、初めからその設定だったのと同じ。設定値は reset と prepare で残る
     const Signal in = noise(0.3, n);

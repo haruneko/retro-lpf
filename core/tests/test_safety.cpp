@@ -130,7 +130,7 @@ TEST_CASE("S1b safety: Slope を等間隔に切り替え続けても、静かな
     MESSAGE("S1b 等間隔の切り替え: " << worst << " dBFS");
 }
 
-TEST_CASE("S1b safety: 発振中に Resonance を急に下げて Slope も切り替えても、一度 -8 dBFS まで") {
+TEST_CASE("S1b safety: 発振中に Resonance を急に下げて Slope も切り替えても、一度 -9 dBFS まで") {
     // 帰還が弱まった瞬間、手前の段にたまっていた大きい振幅が一度だけ出てくる。切り替えなくても同じ大きさ
     double worst = -999.0;
     for (double fc : {20.0, 100.0}) {
@@ -151,7 +151,7 @@ TEST_CASE("S1b safety: 発振中に Resonance を急に下げて Slope も切り
                         run(engine, noise(kQuiet, samplesFor(delay, kRate)));
                         engine.setParam(ParamId::Slope, to);
                         const double db = toDb(peak(run(engine, noise(kQuiet, samplesFor(0.5, kRate)))));
-                        CHECK(db <= -8.0);
+                        CHECK(db <= -9.0);
                         worst = std::max(worst, db);
                     }
                 }
@@ -185,6 +185,70 @@ TEST_CASE("S1b safety: Resonance と Slope を合わせて素早く往復させ�
         CHECK(toDb(worst) <= -11.0);
         MESSAGE("S1b 往復: " << toDb(worst) << " dBFS");
     }
+}
+
+TEST_CASE("S1b safety: Resonance だけを速く上げ下げし続けても、発振は育たない") {
+    // 帰還の強さを周期に合わせて揺らすと、ブランコをこぐように振幅がたまる。Resonance の平滑が速すぎると
+    // 20 Hz で 0 dBFS 近くまで育つ。1 組目は受け入れのレビューが見つけた最悪の並び
+    struct Setting {
+        double fc, highMs, lowMs;
+    };
+    std::vector<Setting> settings = {{20, 20.89, 7.19}};
+    for (double fc : {20.0, 30.0, 40.0}) {
+        for (double cycles : {0.4, 0.5, 0.56, 0.62, 1.0}) {
+            for (double low : {0.15, 0.25, 0.4}) {
+                const double ms = 1000.0 * cycles / fc;
+                settings.push_back({fc, ms * (1.0 - low), ms * low});
+            }
+        }
+    }
+    double worst = -999.0;
+    for (const Setting& setting : settings) {
+        for (int slope : {1, 2}) {
+            CAPTURE(setting.fc);
+            CAPTURE(setting.highMs);
+            CAPTURE(setting.lowMs);
+            CAPTURE(slope);
+            Engine engine;
+            start(engine, kRate, setting.fc, 100, slope);
+            run(engine, sine(0.24, setting.fc, kRate, samplesFor(0.5, kRate)));
+            double top = 0.0;
+            for (double t = 0.0; t < 5.0; t += (setting.highMs + setting.lowMs) / 1000.0) {
+                engine.setParam(ParamId::Resonance, 0);
+                const double a = peak(run(engine, noise(kQuiet, samplesFor(setting.lowMs / 1000.0, kRate))));
+                engine.setParam(ParamId::Resonance, 100);
+                const double b = peak(run(engine, noise(kQuiet, samplesFor(setting.highMs / 1000.0, kRate))));
+                if (t >= 3.0) top = std::max({top, a, b});  // 最初の正弦の余韻を除く
+            }
+            CHECK(toDb(top) <= -11.0);
+            worst = std::max(worst, toDb(top));
+        }
+    }
+    MESSAGE("S1b Resonance の往復: " << worst << " dBFS");
+}
+
+TEST_CASE("S1b safety: 発振中に Cutoff を急に飛ばしても、一度 -10 dBFS まで") {
+    double worst = -999.0;
+    for (int slope : {0, 1, 2}) {
+        Engine engine;
+        start(engine, kRate, 20, 100, slope);
+        run(engine, oscillationInput(20, kRate, 14.0));
+        for (double to : {200.0, 5000.0, 20000.0, 40000.0}) {
+            for (int phase = 0; phase < 12; ++phase) {
+                CAPTURE(slope);
+                CAPTURE(to);
+                CAPTURE(phase);
+                engine.setParam(ParamId::Cutoff, 20);
+                run(engine, oscillationInput(20, kRate, 1.0 + phase / 240.0));
+                run(engine, noise(kQuiet, samplesFor(3.0, kRate)));
+                engine.setParam(ParamId::Cutoff, to);
+                const double db = toDb(peak(run(engine, noise(kQuiet, samplesFor(0.05, kRate)))));
+                CHECK(db <= -10.0);
+                worst = std::max(worst, db);
+            }
+        }
+    }
+    MESSAGE("S1b Cutoff の飛び: " << worst << " dBFS");
 }
 
 TEST_CASE("S2 safety: 聞こえにくい高さでは発振が続かない") {
