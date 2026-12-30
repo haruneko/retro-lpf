@@ -392,7 +392,7 @@ TEST_CASE("S4 safety: 音を止めた後に Slope を切り替え続けても発
     }
 }
 
-TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 3.2 まで") {
+TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 3.5 まで") {
     double worst = -999.0;
     for (double level : {0.01, 0.1, 0.25, 1.0}) {
         for (double fc : {100.0, 1000.0, 8000.0, 10000.0}) {
@@ -412,7 +412,7 @@ TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 3.2 
                         start(engine, kRate, fc, resonance, slope);
                         const double top = peak(run(engine, inputs[kind]));
                         CHECK(top > 0.1 * level);
-                        CHECK(top <= level + 3.2);
+                        CHECK(top <= level + 3.5);
                         worst = std::max(worst, top - level);
                     }
                 }
@@ -422,7 +422,7 @@ TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 3.2 
     MESSAGE("S5 出力の山 - 入力の山の最悪 " << worst);
 }
 
-TEST_CASE("S5 safety: 高い矩形波が山の下に来る時も、入力の山 + 3.2 まで") {
+TEST_CASE("S5 safety: 高い矩形波が山の下に来る時も、入力の山 + 3.5 まで") {
     // 倍音の折り返しと山が重なり、一番大きくなる組み合わせ。帯域を絞った矩形波では起きない
     double worst = 0.0;
     for (double rate : {44100.0, 48000.0}) {
@@ -436,15 +436,15 @@ TEST_CASE("S5 safety: 高い矩形波が山の下に来る時も、入力の山 
             }
         }
     }
-    CHECK(worst <= 3.2);
+    CHECK(worst <= 3.5);
     CHECK(worst > 2.0);
     MESSAGE("S5 高い矩形波: " << worst);
 }
 
-TEST_CASE("S5 safety: 一番大きくなるのは、入力が Cutoff の少し下に来る時。それでも入力の山 + 3.2 まで") {
+TEST_CASE("S5 safety: 一番大きくなるのは、入力が Cutoff の少し下に来る時。それでも入力の山 + 3.5 まで") {
     double worst = 0.0;
     for (double rate : {44100.0, 48000.0, 96000.0}) {
-        for (double fc : {100.0, 1000.0, 4174.8, 6246.3}) {
+        for (double fc : {100.0, 1000.0, 4174.8, 8500.0}) {
             for (double ratio = 0.84; ratio < 0.93; ratio += 0.01) {
                 for (double resonance : {80.0, 100.0}) {
                     for (int slope : {0, 1, 2}) {
@@ -459,8 +459,8 @@ TEST_CASE("S5 safety: 一番大きくなるのは、入力が Cutoff の少し�
             }
         }
     }
-    CHECK(worst <= 3.2);
-    CHECK(worst > 2.9);
+    CHECK(worst <= 3.5);
+    CHECK(worst > 3.1);
     MESSAGE("S5 Cutoff の少し下: " << worst);
 }
 

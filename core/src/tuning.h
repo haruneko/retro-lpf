@@ -20,7 +20,7 @@ inline constexpr double kSlopeFadeMs = 60.0;     // Slope を混ぜる長さ。�
 inline constexpr double kIdleThreshold = 1e-4;   // これ以下を無音とみなす(-80 dBFS、山で判定)
 inline constexpr double kIdleHoldSec = 1.0;      // 無音がこれだけ続いたら Resonance を緩める
 inline constexpr double kIdleCut = 0.6;          // 緩める割合。kResCurve を上げたら、これも上げないと発振が消えない
-inline constexpr double kIdleFadeMs = 50.0;      // 緩める速さ
+inline constexpr double kIdleFadeMs = 300.0;     // 緩める速さ。速いと、止めた 1 秒後に余韻が急に切れる
 
 // 耳で決めない値
 inline constexpr double kOpenFromHz = 20000.0;  // ここから上は全開へ開ける区間

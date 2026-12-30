@@ -394,6 +394,29 @@ TEST_CASE("E13 engine: 高い Cutoff と Resonance で Slope を切り替えて�
     MESSAGE("E13 Cutoff 8 kHz、Resonance 73 %: " << worst << " dB");
 }
 
+TEST_CASE("E13 engine: Resonance が強い時の Slope の切り替えの鳴りは、決めた大きさまで") {
+    // 新しい側の山が鳴り出す音で、消せない。今より大きくならないことだけを守る
+    double worst = -999.0;
+    for (int from : {0, 1, 2}) {
+        for (int to : {0, 1, 2}) {
+            if (from != to) worst = std::max(worst, jumpDb({8000, 90, from}, {8000, 90, to}));
+        }
+    }
+    CHECK(worst < -14.0);
+    MESSAGE("E13 Cutoff 8 kHz、Resonance 90 %: " << worst << " dB");
+}
+
+TEST_CASE("E21 engine: 音を止めた 1 秒後に、余韻が急に切れない") {
+    Engine engine;
+    start(engine, kRate, 440, 90, 1);
+    run(engine, sine(0.25, 440, kRate, samplesFor(1.0, kRate)));
+    const Samples out = run(engine, Signal(samplesFor(1.6, kRate)));
+    const auto levelAt = [&](double t) { return toDb(peak(slice(out, samplesFor(t, kRate)), 0, samplesFor(0.02, kRate))); };
+    const double fall = levelAt(0.98) - levelAt(1.08);
+    CHECK(fall < 25.0);
+    MESSAGE("E21 1 秒をまたぐ 0.1 秒で " << fall << " dB 下がる。1.3 秒では " << levelAt(1.3) << " dBFS");
+}
+
 TEST_CASE("E13 engine: Resonance が低ければ、低い Cutoff で Slope を切り替えても「ボッ」といわない") {
     // 新しい側は 0 から始まる。混ぜるのが速すぎると、落ち着く前の低音が膨らんで出る
     for (double resonance : {0.0, 50.0}) {
