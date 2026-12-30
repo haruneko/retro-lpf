@@ -1,0 +1,447 @@
+#include "doctest.h"
+
+#include "rlpf/engine.h"
+#include "signals.h"
+#include "timing.h"
+
+#include <cmath>
+#include <cstddef>
+#include <initializer_list>
+#include <limits>
+#include <string>
+#include <vector>
+
+// スピーカーと耳を守る約束の試験。番号は DESIGN §5 の表と §8 に対応する。
+
+using namespace signals;
+using rlpf::Engine;
+using rlpf::ParamId;
+using spectrum::toDb;
+
+namespace {
+
+constexpr double kRate = 48000.0;
+constexpr double kQuiet = 3e-4;  // -70 dBFS。無音の時の絞りを働かせない大きさの雑音
+
+// 発振の種。Cutoff と同じ高さの正弦を 200 サンプル、その後は雑音だけ
+Signal oscillationInput(double fc, double rate, double seconds) {
+    Signal in = noise(kQuiet, samplesFor(seconds, rate));
+    const Signal seed = sine(0.5, fc, rate, 200);
+    std::copy(seed.begin(), seed.end(), in.begin());
+    return in;
+}
+
+// 発振させてから Resonance を resonance に置き、blockSeconds ごとに turn でつまみを動かす。
+// その間の山を返す。発振しない高さへ下げた時は、余韻が落ち着く 1 秒を除く
+template <typename Turn>
+double peakWhileTurning(double fc, double resonance, double seconds, double blockSeconds, Turn turn) {
+    Engine engine;
+    start(engine, kRate, fc, 100, 0);
+    run(engine, oscillationInput(fc, kRate, fc < 100.0 ? 10.0 : 3.0));
+    engine.setParam(ParamId::Resonance, resonance);
+    Random random(7);
+    const std::size_t block = samplesFor(blockSeconds, kRate);
+    double worst = 0.0;
+    for (int i = 0; i < static_cast<int>(seconds / blockSeconds); ++i) {
+        turn(engine, random);
+        const double top = peak(run(engine, noise(kQuiet, block, static_cast<std::uint32_t>(i + 1))));
+        if (resonance == 100.0 || i * blockSeconds >= 1.0) worst = std::max(worst, top);
+    }
+    return worst;
+}
+
+}  // namespace
+
+TEST_CASE("S1 safety: 発振の山は -11 dBFS 以下") {
+    double loudest = -999.0, quietest = 999.0;
+    for (double rate : {44100.0, 48000.0, 96000.0}) {
+        for (double fc : {100.0, 1000.0, 5000.0, 10000.0}) {
+            for (int slope : {0, 1, 2}) {
+                CAPTURE(rate);
+                CAPTURE(fc);
+                CAPTURE(slope);
+                Engine engine;
+                start(engine, rate, fc, 100, slope);
+                const Samples out = run(engine, oscillationInput(fc, rate, 4.0));
+                const double db = toDb(peak(out, samplesFor(3.0, rate)));
+                CHECK(db <= -11.0);
+                CHECK(db >= -14.0);  // 発振はする
+                loudest = std::max(loudest, db);
+                quietest = std::min(quietest, db);
+            }
+        }
+    }
+    MESSAGE("S1 発振の山 " << quietest << " 〜 " << loudest << " dBFS");
+}
+
+TEST_CASE("S1b safety: 発振させたままつまみを動かしても -11 dBFS を超えない") {
+    const auto randomSlope = [](Engine& e, Random& r) { e.setParam(ParamId::Slope, r.below(3)); };
+    for (double fc : {25.0, 100.0, 1000.0}) {
+        CAPTURE(fc);
+        for (double resonance : {80.0, 90.0, 94.0, 100.0}) {
+            CAPTURE(resonance);
+            const double db = toDb(peakWhileTurning(fc, resonance, 60.0, 0.05, randomSlope));
+            CHECK(db <= -11.0);
+            if (resonance == 100.0) CHECK(db >= -20.0);
+            MESSAGE("S1b Slope の連打、fc " << fc << " Hz、Resonance " << resonance << " %: " << db << " dBFS");
+        }
+    }
+    const double cutoff = toDb(peakWhileTurning(40.0, 100.0, 60.0, 0.05, [](Engine& e, Random& r) {
+        e.setParam(ParamId::Cutoff, 20.0 * std::pow(4.0, r.unit()));
+    }));
+    CHECK(cutoff <= -11.0);
+    CHECK(cutoff >= -20.0);
+    MESSAGE("S1b Cutoff 20〜80 Hz: " << cutoff << " dBFS");
+}
+
+TEST_CASE("S1b safety: 発振の余韻が残る間に Slope を切り替えても、一度 -4 dBFS まで") {
+    // Resonance を下げた直後は、係数が切り替わりの条件から外れても、振幅がまだ残っている
+    double worst = -999.0;
+    for (double fc : {20.0, 100.0}) {
+        for (int from : {0, 1, 2}) {
+            Engine engine;
+            const Signal before = oscillationInput(fc, kRate, fc < 100.0 ? 8.0 : 3.0);
+            for (int to : {0, 1, 2}) {
+                for (double resonance : {0.0, 70.0}) {
+                    for (double delay : {0.003, 0.01, 0.1}) {
+                        CAPTURE(fc);
+                        CAPTURE(from);
+                        CAPTURE(to);
+                        CAPTURE(resonance);
+                        CAPTURE(delay);
+                        start(engine, kRate, fc, 100, from);
+                        run(engine, before);
+                        engine.setParam(ParamId::Resonance, resonance);
+                        run(engine, noise(kQuiet, samplesFor(delay, kRate)));
+                        engine.setParam(ParamId::Slope, to);
+                        const double db = toDb(peak(run(engine, noise(kQuiet, samplesFor(0.5, kRate)))));
+                        CHECK(db <= -4.0);
+                        worst = std::max(worst, db);
+                    }
+                }
+            }
+        }
+    }
+    MESSAGE("S1b 余韻が残る間の切り替え: " << worst << " dBFS");
+}
+
+TEST_CASE("S2 safety: 聞こえにくい高さでは発振が続かない") {
+    double worst = -999.0;
+    for (double rate : {44100.0, 48000.0, 96000.0}) {
+        for (double fc : {12500.0, 16000.0, 20000.0, 40000.0}) {
+            for (int slope : {0, 1, 2}) {
+                CAPTURE(rate);
+                CAPTURE(fc);
+                CAPTURE(slope);
+                Engine engine;
+                start(engine, rate, fc, 100, slope);
+                Signal in = sine(0.5, std::min(fc, 20000.0), rate, 200);
+                in.resize(samplesFor(2.5, rate));
+                const Samples out = run(engine, in);
+                CHECK(peak(out, 0, 400) > 0.01);  // 音は通っている
+                // 1 秒で始まる無音の時の絞りに頼らず、その前に消えている
+                const double db = toDb(peak(out, samplesFor(0.9, rate)));
+                CHECK(db <= -120.0);
+                worst = std::max(worst, db);
+            }
+        }
+    }
+    MESSAGE("S2 0.9 秒後の山の最悪 " << worst << " dBFS");
+}
+
+TEST_CASE("S3 safety: 発振だけの時、直流は出ない") {
+    double worst = -999.0;
+    for (double fc : {20.0, 100.0}) {
+        for (int slope : {0, 1, 2}) {
+            CAPTURE(fc);
+            CAPTURE(slope);
+            Engine engine;
+            start(engine, kRate, fc, 100, slope);
+            const Samples out = slice(run(engine, oscillationInput(fc, kRate, 13.0)), samplesFor(12.0, kRate));
+            double sum = 0.0;
+            for (double v : out) sum += v;
+            const double top = peak(out);
+            CHECK(toDb(top) >= -14.0);
+            const double db = toDb(std::fabs(sum / static_cast<double>(out.size())) / top);
+            CHECK(db <= -60.0);
+            worst = std::max(worst, db);
+        }
+    }
+    MESSAGE("S3 直流 ÷ 山の最悪 " << worst << " dB");
+}
+
+TEST_CASE("S4 safety: 音を止めたら発振も消える") {
+    constexpr double kOn = 4.0;
+    const std::size_t stop = samplesFor(kOn, kRate);
+    const std::size_t tail = static_cast<std::size_t>(Engine::tailSamplesFor(kRate));
+    REQUIRE(tail == samplesFor(4.0, kRate));
+    double slowest = 0.0, dither = -999.0;
+    for (double fc : {20.0, 100.0, 1000.0}) {
+        for (double resonance : {94.0, 100.0}) {
+            for (int slope : {0, 1, 2}) {
+                CAPTURE(fc);
+                CAPTURE(resonance);
+                CAPTURE(slope);
+                Signal in = square(0.9, fc, kRate, stop);
+                in.resize(stop + samplesFor(5.0, kRate));
+
+                // (a) 厳密な 0
+                Engine engine;
+                start(engine, kRate, fc, resonance, slope);
+                const Samples out = run(engine, in);
+                CHECK(peak(out, 0, stop) > 0.1);
+                CHECK(toDb(peak(out, stop + samplesFor(3.0, kRate))) < -140.0);
+                CHECK(peak(out, stop + tail) == 0.0);
+                CHECK(engine.isSilent());
+                std::size_t last = out.size();
+                while (last > stop && std::fabs(out[last - 1]) < 1e-7) --last;
+                slowest = std::max(slowest, static_cast<double>(last - stop) / kRate);
+
+                // (b) 16 bit のディザー(山が ±2 段の三角分布)だけが残る
+                Random random(5);
+                for (std::size_t i = stop; i < in.size(); ++i) {
+                    in[i] = static_cast<float>(2.0 * (random.unit() - random.unit()) / 32768.0);
+                }
+                start(engine, kRate, fc, resonance, slope);
+                const double db = toDb(peak(run(engine, in), stop + samplesFor(4.0, kRate)));
+                CHECK(db <= -75.0);
+                CHECK_FALSE(engine.isSilent());
+                dither = std::max(dither, db);
+            }
+        }
+    }
+    MESSAGE("S4 -140 dBFS を切るまで " << slowest << " 秒、ディザーだけの時の山 " << dither << " dBFS");
+}
+
+TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 1.0 まで") {
+    double worst = -999.0;
+    for (double level : {0.01, 0.1, 0.25, 1.0}) {
+        for (double fc : {100.0, 1000.0, 8000.0, 10000.0}) {
+            const std::size_t n = samplesFor(fc < 1000.0 ? 1.5 : 0.4, kRate);
+            const std::vector<Signal> inputs = {sine(level, fc, kRate, n), saw(level, fc / 3.0, kRate, n),
+                                                square(level, fc, kRate, n), square(level, fc / 3.0, kRate, n),
+                                                noise(level, n)};
+            for (std::size_t kind = 0; kind < inputs.size(); ++kind) {
+                for (double resonance : {50.0, 80.0, 94.0, 100.0}) {
+                    for (int slope : {0, 1, 2}) {
+                        CAPTURE(level);
+                        CAPTURE(fc);
+                        CAPTURE(kind);
+                        CAPTURE(resonance);
+                        CAPTURE(slope);
+                        Engine engine;
+                        start(engine, kRate, fc, resonance, slope);
+                        const double top = peak(run(engine, inputs[kind]));
+                        CHECK(top > 0.1 * level);
+                        CHECK(top <= level + 1.0);
+                        worst = std::max(worst, top - level);
+                    }
+                }
+            }
+        }
+    }
+    MESSAGE("S5 出力の山 - 入力の山の最悪 " << worst);
+}
+
+TEST_CASE("S6 safety: 全つまみを乱数で動かし続けても、山は入力の 4 倍 + 1.0 まで") {
+    const std::size_t lengths[] = {32, 512, 4096};  // つまみを動かす間隔。長いと、着いた先の山まで育つ
+    for (double rate : {44100.0, 96000.0}) {
+        for (double level : {0.01, 0.25, 1.0, 4.0}) {
+            CAPTURE(rate);
+            CAPTURE(level);
+            Engine engine;
+            engine.prepare(rate);
+            Random random(11);
+            double worst = 0.0;
+            for (std::size_t done = 0; done < samplesFor(30.0, rate);) {
+                const double fc = 20.0 * std::pow(2000.0, random.unit());
+                setKnobs(engine, fc, std::min(100.0, 130.0 * random.unit()), random.below(3));
+                const std::size_t n = lengths[random.below(3)];
+                const int kind = random.below(3);  // 白色雑音、±1 の 2 値、Cutoff と同じ高さの矩形波
+                Signal in = kind == 2 ? square(level, std::min(fc, 20000.0), rate, n)
+                                      : noise(level, n, static_cast<std::uint32_t>(done + 1));
+                if (kind == 1) {
+                    for (float& v : in) v = static_cast<float>(v < 0.0f ? -level : level);
+                }
+                worst = std::max(worst, peak(run(engine, in)));
+                done += n;
+            }
+            CHECK(worst > level);
+            CHECK(worst <= 4.0 * level + 1.0);
+            CHECK(worst < 16.0);
+            MESSAGE("S6 " << rate << " Hz、入力の山 " << level << ": 出力の山 " << worst);
+        }
+    }
+}
+
+TEST_CASE("S6 safety: 長く鳴り残る設定で Slope を連打しても、山は育たない") {
+    double worst = -999.0;
+    for (double level : {0.003, 0.01, 0.1, 1.0}) {
+        for (double fc : {25.0, 100.0}) {
+            for (double resonance : {70.0, 79.0, 90.0, 94.0, 100.0}) {
+                for (double interval : {0.011, 0.05}) {
+                    CAPTURE(level);
+                    CAPTURE(fc);
+                    CAPTURE(resonance);
+                    CAPTURE(interval);
+                    Engine engine;
+                    start(engine, kRate, fc, resonance, 0);
+                    Random random(5);
+                    const std::size_t block = samplesFor(interval, kRate);
+                    const Signal in = sine(level, fc, kRate, block * static_cast<std::size_t>(5.0 / interval));
+                    Signal out(in.size());
+                    for (std::size_t at = 0; at < in.size(); at += block) {
+                        engine.setParam(ParamId::Slope, random.below(3));
+                        engine.process(&in[at], nullptr, &out[at], nullptr, static_cast<int>(block));
+                    }
+                    const double top = peak(Samples(out.begin(), out.end()));
+                    CHECK(top <= 4.0 * level + 1.0);
+                    worst = std::max(worst, top - level);
+                }
+            }
+        }
+    }
+    MESSAGE("S6 Slope の連打: 出力の山 - 入力の山の最悪 " << worst);
+}
+
+TEST_CASE("S7 safety: 無音から勝手に鳴らない") {
+    Engine engine;
+    bool isZero = true, isSilent = true;
+    const auto feed = [&](std::size_t n) {
+        const Signal zero(n);
+        Signal left(n, 9.0f), right(n, 9.0f);
+        engine.process(zero.data(), zero.data(), left.data(), right.data(), static_cast<int>(n));
+        for (float v : left) isZero = isZero && v == 0.0f;
+        for (float v : right) isZero = isZero && v == 0.0f;
+        isSilent = isSilent && engine.isSilent();
+    };
+    for (double fc : {20.0, 1000.0, 10000.0, 20000.0, 40000.0}) {
+        for (double resonance : {0.0, 50.0, 100.0}) {
+            for (int slope : {0, 1, 2}) {
+                engine.reset();
+                setKnobs(engine, fc, resonance, slope);
+                feed(4800);
+            }
+        }
+    }
+    Random random(3);
+    for (int i = 0; i < 3000; ++i) {
+        setKnobs(engine, 20.0 * std::pow(2000.0, random.unit()), 100.0 * random.unit(), random.below(3));
+        feed(64);
+    }
+    CHECK(isZero);
+    CHECK(isSilent);
+}
+
+TEST_CASE("S8a safety: 壊れた入力は、0 が来たのと同じ") {
+    const float inf = std::numeric_limits<float>::infinity();
+    const std::size_t at = 6000, n = 24000;
+    for (float broken : {std::numeric_limits<float>::quiet_NaN(), inf, -inf, 1e30f, -17.0f}) {
+        for (double fc : {20.0, 1000.0}) {
+            for (double resonance : {0.0, 90.0}) {
+                for (int slope : {0, 1, 2}) {
+                    CAPTURE(broken);
+                    CAPTURE(fc);
+                    CAPTURE(resonance);
+                    CAPTURE(slope);
+                    Signal in = noise(0.5, n);
+                    Engine engine;
+                    start(engine, kRate, fc, resonance, slope);
+                    in[at] = 0.0f;
+                    const Samples want = run(engine, in);
+                    REQUIRE(peak(want, at) > 0.001);
+                    in[at] = broken;
+                    start(engine, kRate, fc, resonance, slope);
+                    CHECK(run(engine, in) == want);
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("S8a safety: +24 dBFS ちょうどまでは通し、出力は ±16 に丸める") {
+    Engine engine;
+    engine.prepare(kRate);
+    CHECK(peak(run(engine, Signal(100, 16.0f))) > 15.0);
+
+    // 全開の矩形波は、位相が回るので山が入力より高い。丸めなければ 16 を超える
+    engine.reset();
+    CHECK(peak(run(engine, square(16.0, 1000, kRate, 48000))) == 16.0);
+}
+
+TEST_CASE("S8b safety: 壊れた設定でも落ちず、出力は有限") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    const Signal in = noise(0.5, 4800);
+    for (double value : {nan, inf, -inf, 1e300, -1e300, 0.0}) {
+        for (ParamId id : {ParamId::Cutoff, ParamId::Resonance, ParamId::Slope}) {
+            CAPTURE(value);
+            Engine engine;
+            engine.setParam(id, value);
+            CHECK(peak(run(engine, in)) < 16.0);
+            engine.setParam(id, value);
+            CHECK(peak(run(engine, in)) < 16.0);
+        }
+    }
+    Engine engine;
+    engine.setParam(static_cast<ParamId>(9999), 0.5);
+    const Samples want = run(engine, in);
+    for (double rate : {0.0, -44100.0, nan, inf}) {
+        CAPTURE(rate);
+        engine.prepare(rate);
+        CHECK(run(engine, in) == want);  // 48 kHz とみなす
+        CHECK(Engine::tailSamplesFor(rate) == 192000);
+    }
+    for (double rate : {1e-3, 1.0, 1e12, 1e300}) {
+        CAPTURE(rate);
+        engine.prepare(rate);
+        CHECK(peak(run(engine, in)) <= 16.0);
+        CHECK(Engine::tailSamplesFor(rate) > 0);
+    }
+}
+
+TEST_CASE("S8c safety: ごく小さい入力が続いても重くならない") {
+    constexpr int kBlock = 512;
+    constexpr int kRepeat = 20;  // 割り込みに揺らされないよう、続けて測った一番速い物を使う
+    // 音の後に level の直流を 10 秒流し、1 ブロックの時間を順に並べる
+    const auto measure = [&](double fc, float level) {
+        Engine engine;
+        start(engine, kRate, fc, 90, 2);
+        run(engine, noise(0.5, 48000));
+        const Signal in(kBlock, level);
+        Signal out(kBlock);
+        std::vector<double> times;
+        for (int i = 0; i < static_cast<int>(10.0 * kRate) / kBlock / kRepeat; ++i) {
+            double best = HUGE_VAL;
+            for (int n = 0; n < kRepeat; ++n) {
+                const Stopwatch watch;
+                engine.process(in.data(), nullptr, out.data(), nullptr, kBlock);
+                best = std::min(best, watch.seconds());
+            }
+            times.push_back(best);
+        }
+        CHECK(peak(Samples(out.begin(), out.end())) <= 2.0 * level);
+        return times;
+    };
+    for (double fc : {20.0, 40000.0}) {
+        // 比べる相手は、極小値にならない小さい入力。無音の時の絞りが係数を作り直す手間は同じ
+        const std::vector<double> normal = measure(fc, 1e-5f);
+        for (float tiny : {1e-30f, 1e-40f, 0.0f}) {  // 0 では、余韻が極小値まで減っていく
+            const std::vector<double> times = measure(fc, tiny);
+            double worst = 0.0;
+            for (std::size_t i = 0; i < times.size(); ++i) worst = std::max(worst, times[i] / normal[i]);
+            CAPTURE(fc);
+            CAPTURE(tiny);
+            if (isTimingJudged()) CHECK(worst <= 1.5);
+            MESSAGE("S8c fc " << fc << " Hz、入力 " << tiny << ": 通常の " << worst << " 倍");
+        }
+    }
+}
+
+TEST_CASE("S8c safety: 極小値の扱いを、ホストの設定に戻す") {
+    volatile double smallest = std::numeric_limits<double>::min();
+    REQUIRE(smallest / 2.0 != 0.0);
+    Engine engine;
+    run(engine, noise(0.5, 64));
+    CHECK(smallest / 2.0 != 0.0);
+}
