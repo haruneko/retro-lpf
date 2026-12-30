@@ -1,0 +1,69 @@
+{
+  "vstgui-ui-description": {
+    "version": "1",
+    "control-tags": {
+      "param.100": "100",
+      "param.101": "101",
+      "param.102": "102"
+    },
+    "templates": {
+      "view": {
+        "attributes": {
+          "class": "CViewContainer",
+          "origin": "0, 0",
+          "size": "600, 276",
+          "transparent": "true"
+        },
+        "children": {
+          "background": {
+            "attributes": {
+              "custom-view-name": "background",
+              "origin": "0, 0",
+              "size": "600, 276"
+            }
+          },
+          "knob.100": {
+            "attributes": {
+              "custom-view-name": "knob",
+              "control-tag": "param.100",
+              "origin": "62, 106",
+              "size": "108, 126"
+            }
+          },
+          "knob.101": {
+            "attributes": {
+              "custom-view-name": "knob",
+              "control-tag": "param.101",
+              "origin": "246, 106",
+              "size": "108, 126"
+            }
+          },
+          "push.102.0": {
+            "attributes": {
+              "custom-view-name": "push.0",
+              "control-tag": "param.102",
+              "origin": "428, 102",
+              "size": "140, 28"
+            }
+          },
+          "push.102.1": {
+            "attributes": {
+              "custom-view-name": "push.1",
+              "control-tag": "param.102",
+              "origin": "428, 146",
+              "size": "140, 28"
+            }
+          },
+          "push.102.2": {
+            "attributes": {
+              "custom-view-name": "push.2",
+              "control-tag": "param.102",
+              "origin": "428, 190",
+              "size": "140, 28"
+            }
+          }
+        }
+      }
+    }
+  }
+}
