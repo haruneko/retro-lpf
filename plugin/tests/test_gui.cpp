@@ -351,7 +351,8 @@ TEST_CASE("画面: 開くと原本の大きさで、5 個の部品が 3 つの�
     for (const auto& [id, value] : kMoved) s.set(id, value);
     Window w(s.createView());
     CHECK(w.size() == std::pair<int, int>(600, 276));
-    pump(60);  // 同じパラメータの 2 つ目からの部品には、SDK が後から値を配る
+    // 同じパラメータの 2 つ目からの部品には、SDK がタイマーで後から値を配る。決まった時間ではなく、届くまで待つ
+    for (int i = 0; i < 100 && controls(w, ParamId::Slope).back()->getValueNormalized() != 1.0f; ++i) pump(50);
     for (const auto& [id, value] : kMoved) {
         CAPTURE(tag(id));
         for (const VSTGUI::CControl* c : controls(w, id)) CHECK(c->getValueNormalized() == doctest::Approx(value));

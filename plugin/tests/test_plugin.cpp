@@ -378,6 +378,11 @@ TEST_CASE("オートメーション: 前の点から次の点までは直線") {
         const double start = norm(id, rlpf::findParam(id)->defaultPlain), middle = norm(id, plain);
         Host h;
         Reference ref;
+        if (id != ParamId::Cutoff) {  // 全開のままでは、ほかのつまみが音にほとんど出ない
+            h.param(0, ParamId::Cutoff, 2000.0);
+            h.flush();
+            ref.param(ParamId::Cutoff, 2000.0);
+        }
         h.point(999, id, middle);
         h.point(4095, id, 0.4);
         Sound expected = runLine(ref, l, r, id, -1, start, 999, middle);
