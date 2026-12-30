@@ -1,8 +1,12 @@
 #include "plugin.h"
 
-#include "base/source/fstreamer.h"
-#include "pluginterfaces/base/ustring.h"
-#include "pluginterfaces/vst/ivstparameterchanges.h"
+#include <cstddef>
+#include <cstring>
+#include <stdexcept>
+#include <string>
+
+#include "public.sdk/source/vst/utility/stringconvert.h"
+#include "state.h"
 
 using namespace Steinberg;
 using namespace Steinberg::Vst;
@@ -10,8 +14,45 @@ using namespace Steinberg::Vst;
 namespace rlpf {
 
 namespace {
-constexpr ParamID kLevel = 0;
-}
+
+// 変換と表示を中核の表に任せる。
+class CoreParameter : public Parameter {
+public:
+    explicit CoreParameter(const ParamInfo& p) : id_(p.id) {
+        info.id = static_cast<ParamID>(p.id);
+        StringConvert::convert(p.name, info.title);
+        // 単位は表示の文字列に含める。units にも入れると二重に出すホストがありうる。
+        info.stepCount = p.stepCount;
+        info.defaultNormalizedValue = valueNormalized = plainToNormalized(p.id, p.defaultPlain);
+        info.unitId = kRootUnitId;
+        info.flags = ParameterInfo::kCanAutomate | (p.isList ? ParameterInfo::kIsList : 0);
+    }
+
+    void toString(ParamValue normalized, String128 string) const override {
+        StringConvert::convert(plainToText(id_, toPlain(normalized)), string);
+    }
+    bool fromString(const TChar* string, ParamValue& normalized) const override {
+        std::string text;
+        try {
+            text = StringConvert::convert(string);
+        } catch (const std::range_error&) {
+            return false;  // UTF-8 にできない文字。例外をホストへ漏らさない
+        }
+        double plain = 0.0;
+        if (!textToPlain(id_, text, plain)) return false;
+        normalized = toNormalized(plain);
+        return true;
+    }
+    ParamValue toPlain(ParamValue normalized) const override {
+        return normalizedToPlain(id_, normalized);
+    }
+    ParamValue toNormalized(ParamValue plain) const override { return plainToNormalized(id_, plain); }
+
+private:
+    ParamId id_;
+};
+
+}  // namespace
 
 FUnknown* Plugin::create(void*) { return static_cast<IAudioProcessor*>(new Plugin); }
 
@@ -20,52 +61,78 @@ tresult PLUGIN_API Plugin::initialize(FUnknown* context) {
     if (result != kResultOk) return result;
     addAudioInput(STR16("In"), SpeakerArr::kStereo);
     addAudioOutput(STR16("Out"), SpeakerArr::kStereo);
-    parameters.addParameter(STR16("Level"), nullptr, 0, 1.0, ParameterInfo::kCanAutomate, kLevel);
+    for (const ParamInfo& p : paramTable()) parameters.addParameter(new CoreParameter(p));
+    for (std::size_t i = 0; i < last_.size(); ++i)
+        last_[i] = plainToNormalized(paramTable()[i].id, paramTable()[i].defaultPlain);
     return kResultOk;
 }
 
 tresult PLUGIN_API Plugin::setBusArrangements(SpeakerArrangement* inputs, int32 numIns,
                                               SpeakerArrangement* outputs, int32 numOuts) {
-    if (numIns != 1 || numOuts != 1 || inputs[0] != outputs[0]) return kResultFalse;
-    if (inputs[0] != SpeakerArr::kMono && inputs[0] != SpeakerArr::kStereo) return kResultFalse;
-    return SingleComponentEffect::setBusArrangements(inputs, numIns, outputs, numOuts);
+    // 断る時は、ステレオどうしに直してから答える(DESIGN §4.1)
+    const bool isOnePair = numIns == 1 && numOuts == 1 && inputs[0] == outputs[0];
+    const bool isMono = isOnePair && inputs[0] == SpeakerArr::kMono;
+    const SpeakerArrangement arrangement = isMono ? SpeakerArr::kMono : SpeakerArr::kStereo;
+    FCast<AudioBus>(audioInputs[0].get())->setArrangement(arrangement);
+    FCast<AudioBus>(audioOutputs[0].get())->setArrangement(arrangement);
+    return isOnePair && inputs[0] == arrangement ? kResultTrue : kResultFalse;
 }
 
-tresult PLUGIN_API Plugin::process(ProcessData& data) {
-    if (data.inputParameterChanges) {
-        for (int32 i = 0; i < data.inputParameterChanges->getParameterCount(); ++i) {
-            IParamValueQueue* q = data.inputParameterChanges->getParameterData(i);
-            if (!q || q->getParameterId() != kLevel || q->getPointCount() <= 0) continue;
-            int32 offset = 0;
-            ParamValue value = 0.0;
-            if (q->getPoint(q->getPointCount() - 1, offset, value) == kResultTrue)
-                level_ = static_cast<float>(value);
-        }
-    }
-    if (data.numSamples <= 0 || data.numInputs < 1 || data.numOutputs < 1) return kResultOk;
-    AudioBusBuffers& in = data.inputs[0];
-    AudioBusBuffers& out = data.outputs[0];
-    const float level = level_;
-    for (int32 ch = 0; ch < out.numChannels; ++ch)
-        for (int32 i = 0; i < data.numSamples; ++i)
-            out.channelBuffers32[ch][i] =
-                ch < in.numChannels ? in.channelBuffers32[ch][i] * level : 0.0f;
-    out.silenceFlags = in.silenceFlags;
+tresult PLUGIN_API Plugin::setActive(TBool state) {
+    if (state) engine_.prepare(processSetup.sampleRate);
+    return SingleComponentEffect::setActive(state);
+}
+
+tresult PLUGIN_API Plugin::setProcessing(TBool state) {
+    // 止まる前の余韻を、再開した時に出さない(DESIGN §4.3)
+    if (state) needsReset_.store(true, std::memory_order_release);
     return kResultOk;
 }
 
+uint32 PLUGIN_API Plugin::getLatencySamples() { return Engine::kLatencySamples; }
+
+uint32 PLUGIN_API Plugin::getTailSamples() {
+    // setActive の前にも尋ねられるので、中核の準備に頼らない(DESIGN §4.3)
+    return static_cast<uint32>(Engine::tailSamplesFor(processSetup.sampleRate));
+}
+
+tresult PLUGIN_API Plugin::process(ProcessData& data) {
+    // 先に消す。読み込んだ値が、最初のサンプルからそのまま効くように
+    if (needsReset_.exchange(false, std::memory_order_acquire)) engine_.reset();
+    applyLoadedState();
+    processBlock(engine_, last_, data);
+    return kResultOk;
+}
+
+void Plugin::applyLoadedState() noexcept {
+    if (!hasLoaded_.exchange(false, std::memory_order_acquire)) return;
+    for (std::size_t i = 0; i < loaded_.size(); ++i) {
+        const ParamId id = paramTable()[i].id;
+        const double plain = loaded_[i].load(std::memory_order_relaxed);
+        engine_.setParam(id, plain);
+        last_[i] = plainToNormalized(id, plain);
+    }
+}
+
 tresult PLUGIN_API Plugin::setState(IBStream* state) {
-    IBStreamer s(state, kLittleEndian);
-    float level = 1.0f;
-    if (!s.readFloat(level) || !(level >= 0.0f && level <= 1.0f)) return kResultFalse;
-    level_ = level;
-    setParamNormalized(kLevel, level);
+    PlainValues values{};
+    if (!readState(state, values)) return kResultFalse;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const ParamId id = paramTable()[i].id;
+        loaded_[i].store(values[i], std::memory_order_relaxed);
+        setParamNormalized(static_cast<ParamID>(id), plainToNormalized(id, values[i]));
+    }
+    hasLoaded_.store(true, std::memory_order_release);
     return kResultOk;
 }
 
 tresult PLUGIN_API Plugin::getState(IBStream* state) {
-    IBStreamer s(state, kLittleEndian);
-    return s.writeFloat(static_cast<float>(getParamNormalized(kLevel))) ? kResultOk : kResultFalse;
+    PlainValues values{};
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const ParamId id = paramTable()[i].id;
+        values[i] = normalizedToPlain(id, getParamNormalized(static_cast<ParamID>(id)));
+    }
+    return writeState(state, values) ? kResultOk : kResultFalse;
 }
 
 }  // namespace rlpf
