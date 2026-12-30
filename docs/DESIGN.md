@@ -429,7 +429,7 @@ char[4] "RLPF" / int32 版 = 1 / int32 個数 n / n 回: uint32 パラメータ 
   - `check`: 「同じ param が 2 つある」の検査を、**同じ `(param, value)` の組が 2 つある**に変える(`value` の無い部品は `value` なしで 1 つまで)。
   - `make_uidesc`: 部品の名前を `push.<param>.<value>`、`custom-view-name` を `push.<value>` にする(3 つとも `control-tag` は `param.102`)。つまみは今までどおり。
   - `layout_generated.h`: `layout::Push` に `value` が入る。`kEntryRect[]` はつまみ 2 つぶん。
-  - `view_area` の `push` と `knob` の式は変えない。
+  - `view_area` の `knob` の式は変えない。`push` は `(x - 2, y - 2, w + 84, h + 4)` にする。Beeper の式 `(x - 2, y - 2, w + 28, h + 26)` は名前がボタンの下にある前提で、案 B では名前(x = 520〜560)が範囲(x = 428〜512)の外に出て描かれず、上下の範囲も 6 px ずつ重なるため。
 
 ### 6.2 部品(`plugin/gui/`)
 Beeper の `plugin/gui/` を写し、次を変える。
@@ -452,7 +452,7 @@ public:
 };
 ```
 
-  - 点いているか: `round(host.valueOf(id) × 2) == item.value`。`drawPush(context, item, {点いていれば 1、いなければ 0})`。絵は Beeper の `drawPush` のまま(点いている側は押し込まれ、ランプが赤、文字が太い。mock B の `drawPush` と同じ)。
+  - 点いているか: `round(host.valueOf(id) × 2) == item.value`。`drawPush(context, item, {点いていれば 1、いなければ 0})`。ボタンとランプの絵は Beeper の `drawPush` のまま(点いている側は押し込まれ、ランプが赤)。名前は Beeper と違い、mock の `drawPush` のとおりランプの右に左寄せで置き(x + w + 34、基線は y + 17)、点いていれば太字の `print`、いなければ `printSoft`。押せる範囲は Beeper と同じくボタンの本体だけ。
   - 左ボタンを押した時: 点いていなければ、操作の開始 → 値を `item.value / 2` に → 変更の通知 → 操作の終了を 1 組だけ伝える。点いていれば何もしない。右クリック、ホイール、ダブルクリックでは何もしない。
   - 数値の入力欄が開いている時に押したら、Beeper のスイッチと同じく、欄を確定してから切り替わる。
   - `createPart` は `custom-view-name` の `push.<value>` から番号を読み、`param == tag` かつ `value` が合う `layout::Push` を探す。
