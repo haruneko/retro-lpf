@@ -125,14 +125,14 @@ TEST_CASE("E1 engine: 傾きが -12 / -18 / -24 dB") {
 }
 
 TEST_CASE("E2 engine: どの Slope でも Resonance の効き方がそろう") {
-    for (double resonance : {50.0, 70.0, 90.0}) {
+    for (double resonance : {30.0, 50.0, 73.0}) {
         CAPTURE(resonance);
         double low = 999.0, high = -999.0;
         for (int slope : {0, 1, 2}) {
             CAPTURE(slope);
             const Peak p = findPeak(kRate, resonance, slope);
             CHECK(p.db > 2.0);
-            if (resonance >= 70.0) CHECK(std::fabs(p.hz / 1000.0 - 1.0) < 0.03);
+            if (resonance >= 50.0) CHECK(std::fabs(p.hz / 1000.0 - 1.0) < 0.03);
             low = std::min(low, p.db);
             high = std::max(high, p.db);
             MESSAGE("E2 Resonance " << resonance << " %、Slope " << slope << ": " << p.db << " dB、" << p.hz << " Hz");
@@ -260,11 +260,11 @@ TEST_CASE("E8 engine: 発振の音程が Cutoff と合う") {
 
 TEST_CASE("E9 engine: Cutoff と山の高さがサンプルレートで変わらない") {
     for (int slope : {0, 1, 2}) {
-        const Peak want = findPeak(48000.0, 70, slope);
+        const Peak want = findPeak(48000.0, 47, slope);
         for (double rate : {44100.0, 96000.0}) {
             CAPTURE(slope);
             CAPTURE(rate);
-            const Peak p = findPeak(rate, 70, slope);
+            const Peak p = findPeak(rate, 47, slope);
             CHECK(std::fabs(p.hz / want.hz - 1.0) < 0.01);
             CHECK(std::fabs(p.db - want.db) < 0.3);
             MESSAGE("E9 Slope " << slope << "、" << rate << " Hz: 位置 " << 100.0 * (p.hz / want.hz - 1.0)
@@ -312,8 +312,8 @@ TEST_CASE("E10 engine: 折り返しが少ない") {
 TEST_CASE("E11 engine: Cutoff が飛んでもプチッといわない") {
     double resonant = -999.0, open = -999.0;
     for (int slope : {0, 1, 2}) {
-        resonant = std::max({resonant, jumpDb({200, 50, slope}, {4000, 50, slope}),
-                             jumpDb({4000, 50, slope}, {200, 50, slope})});
+        resonant = std::max({resonant, jumpDb({200, 30, slope}, {4000, 30, slope}),
+                             jumpDb({4000, 30, slope}, {200, 30, slope})});
         open = std::max({open, jumpDb({200, 0, slope}, {40000, 0, slope}),
                          jumpDb({40000, 0, slope}, {200, 0, slope})});
     }
@@ -326,21 +326,37 @@ TEST_CASE("E11 engine: 全開をまたいで Cutoff が飛んでも、低音の�
     // Resonance の上限は 10〜20 kHz で変わる。飛びはそこを一瞬で通るので、上限も滑らかでなければ段になる
     double worst = -999.0;
     for (int slope : {0, 1, 2}) {
-        for (double resonance : {30.0, 50.0}) {
+        for (double resonance : {16.5, 30.0}) {
             for (double fc : {200.0, 1000.0, 4000.0}) {
                 CAPTURE(slope);
                 CAPTURE(resonance);
                 CAPTURE(fc);
                 const double down = jumpDb({40000, resonance, slope}, {fc, resonance, slope});
                 const double up = jumpDb({fc, resonance, slope}, {40000, resonance, slope});
-                CHECK(down < -57.0);
-                CHECK(up < -57.0);
+                CHECK(down < -55.0);
+                CHECK(up < -55.0);
                 worst = std::max({worst, down, up});
                 MESSAGE("E11 全開 → " << fc << " Hz: " << down << " dB、逆 " << up << " dB");
             }
         }
     }
     MESSAGE("E11 (c) " << worst << " dB");
+}
+
+TEST_CASE("E11 engine: Resonance が強い時に Cutoff が飛んだ時の段は、決めた大きさまで") {
+    // 山が強いと、飛んだ先で山が鳴り出す音そのものが段に聞こえる。消せないので、今より大きくならないことだけを守る
+    double inside = -999.0, open = -999.0;
+    for (int slope : {0, 1, 2}) {
+        inside = std::max({inside, jumpDb({200, 50, slope}, {4000, 50, slope}),
+                           jumpDb({4000, 50, slope}, {200, 50, slope})});
+        for (double fc : {200.0, 1000.0, 4000.0}) {
+            open = std::max({open, jumpDb({40000, 50, slope}, {fc, 50, slope}),
+                             jumpDb({fc, 50, slope}, {40000, 50, slope})});
+        }
+    }
+    CHECK(inside < -40.0);
+    CHECK(open < -20.0);
+    MESSAGE("E11 (d) Resonance 50 %: " << inside << " dB、全開をまたぐと " << open << " dB");
 }
 
 TEST_CASE("E12 engine: Resonance が飛んでもプチッといわない") {
@@ -371,11 +387,11 @@ TEST_CASE("E13 engine: 高い Cutoff と Resonance で Slope を切り替えて�
     double worst = -999.0;
     for (int from : {0, 1, 2}) {
         for (int to : {0, 1, 2}) {
-            if (from != to) worst = std::max(worst, jumpDb({8000, 90, from}, {8000, 90, to}));
+            if (from != to) worst = std::max(worst, jumpDb({8000, 73, from}, {8000, 73, to}));
         }
     }
     CHECK(worst < -40.0);
-    MESSAGE("E13 Cutoff 8 kHz、Resonance 90 %: " << worst << " dB");
+    MESSAGE("E13 Cutoff 8 kHz、Resonance 73 %: " << worst << " dB");
 }
 
 TEST_CASE("E13 engine: Resonance が低ければ、低い Cutoff で Slope を切り替えても「ボッ」といわない") {

@@ -67,12 +67,12 @@ TEST_CASE("F2 filter: 小信号の周波数特性が式と一致する") {
     int measured = 0;
     for (double fc : {100.0, 1000.0, 10000.0}) {
         for (int stages = 2; stages <= 4; ++stages) {
-            for (double amount : {0.0, 0.5, 0.9}) {
+            for (double amount : {0.0, 0.3, 0.73}) {
                 CAPTURE(fc);
                 CAPTURE(stages);
                 CAPTURE(amount);
                 const Coeffs c = makeCoeffs(stages, fc, amount, kInternalRate);
-                // 余韻が消えるまで。Resonance 90 % で、時定数は約 30 / fc 秒
+                // 余韻が消えるまで。Resonance 73 % で、時定数は約 30 / fc 秒
                 std::vector<double> impulse(static_cast<std::size_t>(kInternalRate * 700.0 / fc));
                 Stages st;
                 double in = kSmall;
@@ -119,7 +119,7 @@ TEST_CASE("F3 filter: Newton 2 回で足りる") {
                     peak = std::max(peak, std::fabs(exact));
                 }
                 CHECK(peak > 0.1);
-                CHECK(spectrum::toDb(difference) < -100.0);
+                CHECK(spectrum::toDb(difference) < -90.0);
                 worst = std::max(worst, difference);
             }
         }

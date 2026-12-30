@@ -22,9 +22,9 @@ Retro-LPF is a free, open source (MIT) VST3 effect for 64-bit Windows: a simple 
 - **Cutoff** (20 Hz to 40 kHz): removes the sound above this frequency. Above 20 kHz the filter gradually opens up completely.
 - **Resonance** (0 to 100 %): boosts the sound around the cutoff. Above 10 kHz it gets weaker, and at 20 kHz it has no effect.
 - **Slope:** -12, -18 or -24 dB. Press a button to choose one.
-- **Watch your volume:** near the maximum Resonance, the filter whistles at the cutoff frequency while sound is coming in (self-oscillation). When you use it that way, keep the volume low. The whistle is kept fairly quiet and fades out a few seconds after the input stops (it may keep going if faint noise, such as recording hiss, is still coming in), but the plug-in cannot limit what your amplifier or other plug-ins add. Loud, long, high-pitched tones can damage your ears and speakers.
+- **Watch your volume:** raising the Resonance also makes the output louder, and loud input can go over 0 dB, so turn the level down after the plug-in if needed. Near the maximum Resonance, the filter whistles at the cutoff frequency while sound is coming in (self-oscillation). When you use it that way, keep the volume low. The whistle is kept fairly quiet and fades out a few seconds after the input stops (it may keep going if faint noise, such as recording hiss, is still coming in), but the plug-in cannot limit what your amplifier or other plug-ins add. Loud, long, high-pitched tones can damage your ears and speakers.
 - **Knobs:** drag or use the mouse wheel to change a value (hold Shift for fine adjustment), double-click to reset, right-click to type a value. Press Enter or click outside the box to apply it, or press Esc to cancel. The unit is optional, `1.5k` also works, and so do full-width characters.
-- **Tested in:** not tried in a DAW yet.
+- **Tested in:** ABILITY 6 only.
 
 With the default settings the sound is almost unchanged.
 
@@ -33,7 +33,7 @@ The software is provided as-is. If you find a bug, tell me and I might fix it, b
 ## 動作環境
 
 - 64bit の Windows
-- VST3 に対応した 64bit の DAW(DAW ではまだ試していません)
+- VST3 に対応した 64bit の DAW(動作確認は ABILITY 6 のみです)
 
 ## 入れ方
 
@@ -67,6 +67,8 @@ The software is provided as-is. If you find a bug, tell me and I might fix it, b
 入力する数値の単位(`Hz`、`%`)は省略できます。`1.5k` のようにも書けます。全角のままでも入ります。
 
 ### 音量に気をつけてください
+
+Resonance を上げると、Cutoff 付近の音が大きくなり、全体の音量も上がります。大きな音に重なると 0 dB を超えることがあるので、必要なら後ろで音量を下げてください。
 
 Resonance を最大近くまで上げると、音が入っている間、Cutoff の高さでピーという音が鳴り続けます(自己発振)。**発振させる時は、音量を控えめにしてください。**
 

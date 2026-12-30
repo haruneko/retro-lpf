@@ -5,10 +5,10 @@
 namespace rlpf::tuning {
 
 // 耳で決める値
-inline constexpr double kSatLevel = 0.7;         // 帰還の飽和の高さ L
-inline constexpr double kOscOver = 0.03;         // つまみ最大で、発振の境目を超える割合。0 なら発振しない
+inline constexpr double kSatLevel = 2.8;         // 帰還の飽和の高さ L
+inline constexpr double kOscOver = 0.0019;       // つまみ最大で、発振の境目を超える割合。0 なら発振しない
 inline constexpr double kOscStart = 0.95;        // 発振が始まるつまみ位置
-inline constexpr double kResCurve = 2.0;         // Resonance の効き方の曲線。大きいほど手前から効く
+inline constexpr double kResCurve = 4.0;         // Resonance の効き方の曲線。大きいほど手前から効く
 inline constexpr double kLowComp = 0.5;          // 低域の補償。0 = なし、1 = 痩せない
 inline constexpr double kResFadeLoHz = 10000.0;  // Resonance の上限が下がり始める高さ
 inline constexpr double kResFadeHiHz = 20000.0;  // Resonance の上限が 0 になる高さ
@@ -19,7 +19,7 @@ inline constexpr double kResSmoothMs = 10.0;
 inline constexpr double kSlopeFadeMs = 60.0;     // Slope を混ぜる長さ。短いと、低い Cutoff での切り替えに「ボッ」が出る
 inline constexpr double kIdleThreshold = 1e-4;   // これ以下を無音とみなす(-80 dBFS、山で判定)
 inline constexpr double kIdleHoldSec = 1.0;      // 無音がこれだけ続いたら Resonance を緩める
-inline constexpr double kIdleCut = 0.3;          // 緩める割合
+inline constexpr double kIdleCut = 0.6;          // 緩める割合。kResCurve を上げたら、これも上げないと発振が消えない
 inline constexpr double kIdleFadeMs = 50.0;      // 緩める速さ
 
 // 耳で決めない値

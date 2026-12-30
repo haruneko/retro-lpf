@@ -48,6 +48,10 @@ DAW を終了し、次のフォルダーを削除する。
 
 ■ 音量に気をつけてください
 
+Resonance を上げると、Cutoff 付近の音が大きくなり、全体の音量も上がります。
+大きな音に重なると 0 dB を超えることがあるので、
+必要なら後ろで音量を下げてください。
+
 Resonance を最大近くまで上げると、音が入っている間、Cutoff の高さで
 ピーという音が鳴り続けます(自己発振)。
 発振させる時は、音量を控えめにしてください。
@@ -105,7 +109,10 @@ Knobs (Cutoff, Resonance):
   it, Esc cancels. The unit (Hz, %) is optional, 1.5k also works, and
   so do full-width characters.
 
-Watch your volume: near the maximum Resonance, the filter whistles at the
+Watch your volume: raising the Resonance also makes the output louder, and
+loud input can go over 0 dB, so turn the level down after the plug-in if
+needed.
+Near the maximum Resonance, the filter whistles at the
 cutoff frequency while sound is coming in (self-oscillation).
 When you use it that way, keep the volume low. The whistle is kept
 fairly quiet and fades out a few seconds after the input stops (it may
