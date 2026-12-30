@@ -3,6 +3,7 @@
 #include "rlpf/engine.h"
 #include "signals.h"
 #include "timing.h"
+#include "tuning.h"
 
 #include <cmath>
 #include <cstddef>
@@ -50,6 +51,17 @@ double peakWhileTurning(double fc, double resonance, double seconds, double bloc
     return worst;
 }
 
+// ms ごとに Slope を order の順に切り替えながら通す
+Samples runSwitching(Engine& engine, const Signal& in, const std::vector<int>& order, double ms) {
+    Signal out(in.size());
+    const std::size_t block = samplesFor(ms / 1000.0, kRate);
+    for (std::size_t at = 0, i = 0; at < in.size(); at += block, ++i) {
+        engine.setParam(ParamId::Slope, order[i % order.size()]);
+        engine.process(&in[at], nullptr, &out[at], nullptr, static_cast<int>(std::min(block, in.size() - at)));
+    }
+    return Samples(out.begin(), out.end());
+}
+
 }  // namespace
 
 TEST_CASE("S1 safety: 発振の山は -11 dBFS 以下") {
@@ -94,6 +106,30 @@ TEST_CASE("S1b safety: 発振させたままつまみを動かしても -11 dBFS
     MESSAGE("S1b Cutoff 20〜80 Hz: " << cutoff << " dBFS");
 }
 
+TEST_CASE("S1b safety: Slope を等間隔に切り替え続けても、静かな入力から育たない") {
+    // Cutoff の約 1/4 周期ごとに切り替えると、状態を写す時の膨らみが重なって最も育ちやすい。
+    // 写さない境目のすぐ下が一番厳しい
+    double worst = -999.0;
+    for (double fc : {20.0, 25.0}) {
+        for (double resonance : {100.0 * rlpf::tuning::kFreshFrom - 0.1, 60.0, 70.0, 75.0, 79.9}) {
+            for (double ms : {10.1, 10.6, 11.2, 11.8, 12.5, 13.2, 13.9, 15.0}) {
+                for (const auto& order : {std::vector<int>{0, 1}, std::vector<int>{0, 1, 2, 1}}) {
+                    CAPTURE(fc);
+                    CAPTURE(resonance);
+                    CAPTURE(ms);
+                    CAPTURE(order.size());
+                    Engine engine;
+                    start(engine, kRate, fc, resonance, 0);
+                    const double db = toDb(peak(runSwitching(engine, noise(kQuiet, samplesFor(3.0, kRate)), order, ms)));
+                    CHECK(db <= -60.0);
+                    worst = std::max(worst, db);
+                }
+            }
+        }
+    }
+    MESSAGE("S1b 等間隔の切り替え: " << worst << " dBFS");
+}
+
 TEST_CASE("S1b safety: 発振の余韻が残る間に Slope を切り替えても、一度 -4 dBFS まで") {
     // Resonance を下げた直後は、係数が切り替わりの条件から外れても、振幅がまだ残っている
     double worst = -999.0;
@@ -102,7 +138,7 @@ TEST_CASE("S1b safety: 発振の余韻が残る間に Slope を切り替えて�
             Engine engine;
             const Signal before = oscillationInput(fc, kRate, fc < 100.0 ? 8.0 : 3.0);
             for (int to : {0, 1, 2}) {
-                for (double resonance : {0.0, 70.0}) {
+                for (double resonance : {0.0, 59.0, 70.0}) {
                     for (double delay : {0.003, 0.01, 0.1}) {
                         CAPTURE(fc);
                         CAPTURE(from);
@@ -211,6 +247,39 @@ TEST_CASE("S4 safety: 音を止めたら発振も消える") {
         }
     }
     MESSAGE("S4 -140 dBFS を切るまで " << slowest << " 秒、ディザーだけの時の山 " << dither << " dBFS");
+}
+
+TEST_CASE("S4 safety: 音を止めた後に Slope を切り替え続けても発振は消える") {
+    // 1 秒で始まる無音の時の絞りで Resonance が緩んだ後も、膨らませない
+    struct Setting {
+        double fc, ms;
+    };
+    for (const Setting& setting : {Setting{20.0, 12.67}, Setting{25.0, 10.1}}) {
+        for (bool hasDither : {false, true}) {
+            CAPTURE(setting.fc);
+            CAPTURE(hasDither);
+            Engine engine;
+            start(engine, kRate, setting.fc, 100, 0);
+            run(engine, square(0.9, setting.fc, kRate, samplesFor(4.0, kRate)));
+            run(engine, Signal(samplesFor(1.1, kRate)));
+            Signal in(samplesFor(5.0, kRate));
+            Random random(5);
+            if (hasDither) {
+                for (float& v : in) v = static_cast<float>(2.0 * (random.unit() - random.unit()) / 32768.0);
+            }
+            const Samples out = runSwitching(engine, in, {0, 1}, setting.ms);
+            // out の頭は、止めてから 1.1 秒後
+            const double db = toDb(peak(out, samplesFor(1.9, kRate)));
+            if (hasDither) {
+                CHECK(toDb(peak(out, samplesFor(2.9, kRate))) <= -75.0);
+            } else {
+                CHECK(db < -140.0);
+                CHECK(peak(out, samplesFor(2.9, kRate)) == 0.0);
+                CHECK(engine.isSilent());
+            }
+            MESSAGE("S4 切り替え続けた時、" << setting.fc << " Hz、3 秒後から " << db << " dBFS");
+        }
+    }
 }
 
 TEST_CASE("S5 safety: つまみ固定なら、出力の山は入力の山 + 1.0 まで") {

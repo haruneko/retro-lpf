@@ -25,7 +25,6 @@ struct ParamInfo {
     int stepCount;     // VST3 と同じ数え方: 0 = 連続、n = n + 1 個の値
     ParamCurve curve;
     bool isList;       // 値に名前が付いた選択肢か
-    bool isSaved;      // 状態に保存するか
 };
 
 inline constexpr int kParamCount = 3;
@@ -39,7 +38,8 @@ inline const ParamInfo* findParam(ParamId id) noexcept {
 }
 
 // ここから 3 つはオーディオスレッドから呼べる。未知の ID には 0 を返す。
-// 範囲外は丸め、段階のあるものは最も近い段にする。非数は初期値にする。
+// 範囲外は丸め、非数は初期値にする。段階のあるものは、clampPlain は最も近い段に、
+// normalizedToPlain は 0〜1 を段の数で等分して(VST3 の決まり)段にする。
 double clampPlain(ParamId id, double plain) noexcept;
 double normalizedToPlain(ParamId id, double normalized) noexcept;
 double plainToNormalized(ParamId id, double plain) noexcept;

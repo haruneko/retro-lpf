@@ -21,14 +21,14 @@ struct Expected {
     double min, max, def;
     int steps;
     ParamCurve curve;
-    bool list, saved;
+    bool list;
 };
 
 // 実装の表を写さず DESIGN §2 から書き起こした値。うっかり変更を検出する。
 const Expected kExpected[] = {
-    {100, "Cutoff", "Hz", 20, 40000, 40000, 0, ParamCurve::Exponential, false, true},
-    {101, "Resonance", "%", 0, 100, 0, 0, ParamCurve::Linear, false, true},
-    {102, "Slope", "", 0, 2, 0, 2, ParamCurve::Linear, true, true},
+    {100, "Cutoff", "Hz", 20, 40000, 40000, 0, ParamCurve::Exponential, false},
+    {101, "Resonance", "%", 0, 100, 0, 0, ParamCurve::Linear, false},
+    {102, "Slope", "", 0, 2, 0, 2, ParamCurve::Linear, true},
 };
 
 bool near(double a, double b, double tolerance = 1e-9) { return std::fabs(a - b) <= tolerance; }
@@ -87,7 +87,6 @@ TEST_CASE("R1 params: 表が設計の固定値と一致する") {
         CHECK(p.stepCount == e.steps);
         CHECK(p.curve == e.curve);
         CHECK(p.isList == e.list);
-        CHECK(p.isSaved == e.saved);
         CHECK(findParam(e.id) == &p);
     }
 }

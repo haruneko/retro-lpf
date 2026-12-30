@@ -11,10 +11,10 @@ namespace rlpf {
 namespace {
 
 constexpr std::array<ParamInfo, kParamCount> kTable{{
-    // ID, 名前, 単位, 最小, 最大, 初期値, 段階, カーブ, 選択肢, 保存
-    {ParamId::Cutoff, "Cutoff", "Hz", 20, 40000, 40000, 0, ParamCurve::Exponential, false, true},
-    {ParamId::Resonance, "Resonance", "%", 0, 100, 0, 0, ParamCurve::Linear, false, true},
-    {ParamId::Slope, "Slope", "", 0, 2, 0, 2, ParamCurve::Linear, true, true},
+    // ID, 名前, 単位, 最小, 最大, 初期値, 段階, カーブ, 選択肢
+    {ParamId::Cutoff, "Cutoff", "Hz", 20, 40000, 40000, 0, ParamCurve::Exponential, false},
+    {ParamId::Resonance, "Resonance", "%", 0, 100, 0, 0, ParamCurve::Linear, false},
+    {ParamId::Slope, "Slope", "", 0, 2, 0, 2, ParamCurve::Linear, true},
 }};
 
 constexpr std::array<std::string_view, 3> kSlopeDb{"12", "18", "24"};

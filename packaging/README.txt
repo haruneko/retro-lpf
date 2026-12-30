@@ -56,6 +56,8 @@ Resonance を最大近くまで上げると、音が入っている間、Cutoff 
 アンプやほかのプラグインで大きくした音は抑えられません。
 高い音を大きな音量で鳴らし続けると、耳やスピーカーを傷めるおそれがあります。
 
+録音の雑音のような小さな音が残っていると、発振が消えないことがあります。
+
 
 ■ 不具合について
 
@@ -106,9 +108,10 @@ Knobs (Cutoff, Resonance):
 Watch your volume: near the maximum Resonance, the filter whistles at the
 cutoff frequency while sound is coming in (self-oscillation).
 When you use it that way, keep the volume low. The whistle is kept
-fairly quiet and fades out a few seconds after the input stops, but the
-plug-in cannot limit what your amplifier or other plug-ins add. Loud,
-long, high-pitched tones can damage your ears and speakers.
+fairly quiet and fades out a few seconds after the input stops (it may
+keep going if faint noise, such as recording hiss, is still coming in),
+but the plug-in cannot limit what your amplifier or other plug-ins add.
+Loud, long, high-pitched tones can damage your ears and speakers.
 
 The software is provided as-is. If you find a bug, tell me and I might
 fix it, but getting an AI such as Claude and having it fix the source

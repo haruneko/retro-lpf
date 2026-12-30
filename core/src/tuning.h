@@ -15,7 +15,9 @@ inline constexpr double kResFadeHiHz = 20000.0;  // Resonance の上限が 0 に
 inline constexpr double kOpenG = 32.0;           // 全開の時の g
 inline constexpr double kSmoothMs = 2.5;         // つまみの平滑(1 段あたり)
 inline constexpr double kSlopeFadeMs = 10.0;     // Slope を混ぜる長さ
-inline constexpr double kFreshFrom = 0.8;        // Resonance がこれ以上なら、Slope を変えた側を 0 から始める
+// 効いている Resonance がこれ以上なら、Slope を変えた側を 0 から始める。
+// 0.65 を超えると、Slope の連打で音が育つ。kOscStart と kResCurve を変えたら測り直す(DESIGN §5 の理由 1)
+inline constexpr double kFreshFrom = 0.6;
 inline constexpr double kIdleThreshold = 1e-4;   // これ以下を無音とみなす(-80 dBFS、山で判定)
 inline constexpr double kIdleHoldSec = 1.0;      // 無音がこれだけ続いたら Resonance を緩める
 inline constexpr double kIdleCut = 0.3;          // 緩める割合

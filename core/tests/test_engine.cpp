@@ -86,8 +86,9 @@ struct Knobs {
 };
 
 // 0 dBFS、200 Hz の正弦の途中でつまみを飛ばした時の、4 kHz より上の山(dB)。8 位相の最悪。
-// between を渡すと、混ぜている最中(3 ms 後)にそこを経由する
-double jumpDb(const Knobs& from, const Knobs& to, const Knobs* between = nullptr) {
+// between を渡すと、混ぜている最中(3 ms 後)にそこを経由する。
+// 続いている発振が漏れて混ざる時は、highPasses を増やして除く
+double jumpDb(const Knobs& from, const Knobs& to, const Knobs* between = nullptr, int highPasses = 1) {
     double worst = 0.0;
     for (int phase = 0; phase < 8; ++phase) {
         Engine engine;
@@ -104,7 +105,9 @@ double jumpDb(const Knobs& from, const Knobs& to, const Knobs* between = nullptr
         }
         setKnobs(engine, to.cutoff, to.resonance, to.slope);
         engine.process(&in[at], nullptr, &out[at], nullptr, static_cast<int>(in.size() - at));
-        worst = std::max(worst, peak(above4k(Samples(out.begin(), out.end()), kRate), first - 10));
+        Samples high(out.begin(), out.end());
+        for (int i = 0; i < highPasses; ++i) high = above4k(high, kRate);
+        worst = std::max(worst, peak(high, first - 10));
     }
     return toDb(worst);
 }
@@ -135,6 +138,16 @@ TEST_CASE("E2 engine: どの Slope でも Resonance の効き方がそろう") {
             MESSAGE("E2 Resonance " << resonance << " %、Slope " << slope << ": " << p.db << " dB、" << p.hz << " Hz");
         }
         CHECK(high - low < 1.5);
+    }
+}
+
+TEST_CASE("E2 engine: 中くらいの Resonance は、10 kHz を超えても上限に当たるまで痩せない") {
+    for (int slope : {0, 1, 2}) {
+        CAPTURE(slope);
+        const double at10k = gainAt(smallImpulse(kRate, 10000, 70, slope), 10000, kRate);
+        const double at12k = gainAt(smallImpulse(kRate, 12000, 70, slope), 12000, kRate);
+        CHECK(std::fabs(at12k - at10k) < 0.3);
+        MESSAGE("E2 Cutoff の高さの倍率 10 kHz " << at10k << " dB、12 kHz " << at12k << " dB");
     }
 }
 
@@ -265,7 +278,7 @@ TEST_CASE("E10 engine: 折り返しが少ない") {
         double rate, cutoff, db;
     };
     for (const Limit& limit : {Limit{48000, 2000, -85}, Limit{48000, 10000, -55}, Limit{44100, 2000, -60},
-                               Limit{44100, 10000, -45}}) {
+                               Limit{44100, 8000, -36}, Limit{44100, 10000, -45}}) {
         // 倍音がホストのナイキストまでのノコギリ波。1 秒でちょうど繰り返す
         const std::size_t second = samplesFor(1.0, limit.rate);
         Signal in(2 * second);
@@ -312,10 +325,10 @@ TEST_CASE("E11 engine: Cutoff が飛んでもプチッといわない") {
 TEST_CASE("E12 engine: Resonance が飛んでもプチッといわない") {
     double worst = -999.0;
     for (int slope : {0, 1, 2}) {
-        worst = std::max({worst, jumpDb({1000, 0, slope}, {1000, 100, slope}),
-                          jumpDb({1000, 100, slope}, {1000, 0, slope})});
+        worst = std::max({worst, jumpDb({1000, 0, slope}, {1000, 100, slope}, nullptr, 3),
+                          jumpDb({1000, 100, slope}, {1000, 0, slope}, nullptr, 3)});
     }
-    CHECK(worst < -55.0);
+    CHECK(worst < -105.0);
     MESSAGE("E12 " << worst << " dB");
 }
 

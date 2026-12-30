@@ -20,7 +20,7 @@ Retro-LPF is a free, open source (MIT) VST3 effect for 64-bit Windows: a simple 
 - **Cutoff** (20 Hz to 40 kHz): removes the sound above this frequency. Above 20 kHz the filter gradually opens up completely.
 - **Resonance** (0 to 100 %): boosts the sound around the cutoff. Above 10 kHz it gets weaker, and at 20 kHz it has no effect.
 - **Slope:** -12, -18 or -24 dB. Press a button to choose one.
-- **Watch your volume:** near the maximum Resonance, the filter whistles at the cutoff frequency while sound is coming in (self-oscillation). When you use it that way, keep the volume low. The whistle is kept fairly quiet and fades out a few seconds after the input stops, but the plug-in cannot limit what your amplifier or other plug-ins add. Loud, long, high-pitched tones can damage your ears and speakers.
+- **Watch your volume:** near the maximum Resonance, the filter whistles at the cutoff frequency while sound is coming in (self-oscillation). When you use it that way, keep the volume low. The whistle is kept fairly quiet and fades out a few seconds after the input stops (it may keep going if faint noise, such as recording hiss, is still coming in), but the plug-in cannot limit what your amplifier or other plug-ins add. Loud, long, high-pitched tones can damage your ears and speakers.
 - **Knobs:** drag or use the mouse wheel to change a value (hold Shift for fine adjustment), double-click to reset, right-click to type a value. Press Enter or click outside the box to apply it, or press Esc to cancel. The unit is optional, `1.5k` also works, and so do full-width characters.
 - **Tested in:** not tried in a DAW yet.
 
@@ -69,6 +69,8 @@ The software is provided as-is. If you find a bug, tell me and I might fix it, b
 Resonance を最大近くまで上げると、音が入っている間、Cutoff の高さでピーという音が鳴り続けます(自己発振)。**発振させる時は、音量を控えめにしてください。**
 
 発振は小さめに抑え、音が止まれば数秒で消えるようにしてありますが、アンプやほかのプラグインで大きくした音は抑えられません。高い音を大きな音量で鳴らし続けると、耳やスピーカーを傷めるおそれがあります。
+
+録音の雑音のような小さな音が残っていると、発振が消えないことがあります。
 
 ## ビルド
 
