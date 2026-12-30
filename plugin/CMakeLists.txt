@@ -23,7 +23,9 @@ target_link_libraries(rlpf_single_component PUBLIC sdk)
 
 # プラグイン本体とテストで同じものを使う
 add_library(rlpf_plugin STATIC
-  ids.h plugin.h plugin.cpp process_block.h process_block.cpp state.h state.cpp)
+  ids.h plugin.h plugin.cpp process_block.h process_block.cpp state.h state.cpp
+  gui/editor.h gui/editor.cpp gui/views.h gui/views.cpp gui/value_entry.h gui/value_entry.cpp
+  gui/layout_generated.h)
 target_include_directories(rlpf_plugin PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(rlpf_plugin PUBLIC rlpf_core rlpf_single_component vstgui_support imm32)
 
@@ -40,7 +42,7 @@ add_library(rlpf_module_loader STATIC
 target_link_libraries(rlpf_module_loader PUBLIC sdk_hosting)
 
 add_executable(rlpf_plugin_tests
-  tests/main.cpp tests/host.h tests/test_plugin.cpp
+  tests/main.cpp tests/host.h tests/test_plugin.cpp tests/test_gui.cpp
   "${PROJECT_SOURCE_DIR}/core/tests/alloc_counter.h"
   "${PROJECT_SOURCE_DIR}/core/tests/alloc_counter.cpp")
 target_link_libraries(rlpf_plugin_tests PRIVATE rlpf_plugin sdk_hosting

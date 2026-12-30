@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "gui/editor.h"
 #include "public.sdk/source/vst/utility/stringconvert.h"
 #include "state.h"
 
@@ -133,6 +134,10 @@ tresult PLUGIN_API Plugin::getState(IBStream* state) {
         values[i] = normalizedToPlain(id, getParamNormalized(static_cast<ParamID>(id)));
     }
     return writeState(state, values) ? kResultOk : kResultFalse;
+}
+
+IPlugView* PLUGIN_API Plugin::createView(FIDString name) {
+    return name && std::strcmp(name, ViewType::kEditor) == 0 ? gui::createEditor(*this) : nullptr;
 }
 
 }  // namespace rlpf
