@@ -7,6 +7,8 @@
 
 ![Retro-LPF の画面](docs/images/screen.png)
 
+**説明書: https://shurabap.channel/w/retro-lpf/**
+
 このソフトウェアは As-Is で提供されるものです。不具合などがあったら言ってくれたら直すかもしれませんが、
 Claude などの AI を買ってソースコードからお直しいただいた方が確実かと思われます。
 
